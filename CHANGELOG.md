@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.1] — 2026-12-07
+
 ### Fixed
 - `fromValidated()`, `fromValidatedResult()` and `validate()` now apply a
   nested class's rules when the value arrives under an alias of a mapped
@@ -782,7 +784,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/std-out/simple-data-objects/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/std-out/simple-data-objects/compare/v2.9.0...v3.0.0
 [2.9.0]: https://github.com/std-out/simple-data-objects/compare/v2.8.1...v2.9.0
 [2.8.1]: https://github.com/std-out/simple-data-objects/compare/v2.8.0...v2.8.1
