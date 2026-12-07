@@ -7,6 +7,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.2] — 2026-12-07
+
+### Fixed
+- `fromValidated()`, `fromValidatedResult()` and `validate()` now apply a
+  nested class's rules to a nested value given as a JSON string, a
+  `stdClass`, an `Arrayable` or a `Traversable`, and to collection items
+  in those forms. Hydration accepted those forms but validation checked
+  only arrays, so a nullable, defaulted or `Optional` nested value passed
+  unvalidated, and a valid JSON value for a required one was rejected.
+  An instance of the nested class is still used as built.
+
 ## [3.0.1] — 2026-12-07
 
 ### Fixed
@@ -784,7 +795,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...HEAD
+[3.0.2]: https://github.com/std-out/simple-data-objects/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/std-out/simple-data-objects/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/std-out/simple-data-objects/compare/v2.9.0...v3.0.0
 [2.9.0]: https://github.com/std-out/simple-data-objects/compare/v2.8.1...v2.9.0

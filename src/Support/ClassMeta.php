@@ -292,8 +292,18 @@ final class ClassMeta
         foreach ($this->parameters as $param) {
             $name = $param->inputNames[0];
 
-            if (! isset($data[$name]) || ! is_array($data[$name])) {
+            if (! isset($data[$name])) {
                 continue;
+            }
+
+            if (! is_array($data[$name])) {
+                $normalized = self::normalizeNested($param, $data[$name]);
+
+                if ($normalized === null) {
+                    continue;
+                }
+
+                $data[$name] = $normalized;
             }
 
             $presenceDependent = $param->allowsNull || $param->hasDefault || $param->isOptional;
@@ -314,7 +324,9 @@ final class ClassMeta
                 }
 
                 foreach ($data[$name] as $key => $item) {
-                    if (is_array($item)) {
+                    $item = is_array($item) ? $item : self::normalizeItem($param->dataCollectionClass, $item);
+
+                    if ($item !== null) {
                         $data[$name][$key] = self::prepareNestedValidation($param->dataCollectionClass, $item, "{$prefix}{$name}.{$key}.", $rules);
                     }
                 }
@@ -322,6 +334,39 @@ final class ClassMeta
         }
 
         return $data;
+    }
+
+    /**
+     * Hydration accepts a nested value as JSON, stdClass, Arrayable or
+     * Traversable too, so validation must see it in the same array form.
+     *
+     * @return array<mixed>|null null when hydration would not read it as data
+     */
+    private static function normalizeNested(ParameterMeta $param, #[\SensitiveParameter] mixed $value): ?array
+    {
+        if ($param->nestedDataClass !== null) {
+            return self::normalizeItem($param->nestedDataClass, $value);
+        }
+
+        if ($param->dataCollectionClass !== null && $value instanceof \Traversable) {
+            return iterator_to_array($value);
+        }
+
+        return null;
+    }
+
+    /** @return array<mixed>|null */
+    private static function normalizeItem(string $class, #[\SensitiveParameter] mixed $value): ?array
+    {
+        if ($value instanceof $class) {
+            return null;
+        }
+
+        try {
+            return InputNormalizer::normalize($class, $value);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

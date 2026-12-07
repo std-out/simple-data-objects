@@ -7,8 +7,10 @@ namespace StdOut\SimpleDataObjects\Tests;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Tests\Fixtures\AliasedNestedRulesData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\NestedRulesNameData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NestedRulesParentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NestedRulesTreeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NestedWithoutRulesData;
@@ -64,6 +66,39 @@ class NestedRulesTest extends TestCase
         yield 'present optional' => [[...$valid, 'optional' => []], ['optional.name']];
         yield 'present defaulted' => [[...$valid, 'defaulted' => ['name' => 'ab']], ['defaulted.name']];
         yield 'present nullable collection item' => [[...$valid, 'nullableItems' => [['name' => 'ab']]], ['nullableItems.0.name']];
+        yield 'nested value as JSON' => [[...$valid, 'nullable' => '{"name":"ab"}'], ['nullable.name']];
+        yield 'nested value as stdClass' => [[...$valid, 'nullable' => (object) ['name' => 'ab']], ['nullable.name']];
+        yield 'nested value as Arrayable' => [[...$valid, 'defaulted' => collect(['name' => 'ab'])], ['defaulted.name']];
+        yield 'collection item as JSON' => [[...$valid, 'nullableItems' => ['{"name":"ab"}']], ['nullableItems.0.name']];
+        yield 'collection item as stdClass' => [[...$valid, 'items' => [(object) ['name' => 'ab']]], ['items.0.name']];
+        yield 'collection as Traversable' => [[...$valid, 'nullableItems' => new \ArrayIterator([['name' => 'ab']])], ['nullableItems.0.name']];
+    }
+
+    public function test_nested_values_in_other_input_forms_pass_when_valid(): void
+    {
+        $data = NestedRulesParentData::fromValidated([
+            'required' => '{"name":"Alice"}',
+            'items' => new \ArrayIterator(['{"name":"Alice"}']),
+            'nullable' => (object) ['name' => 'Alice'],
+        ]);
+
+        $this->assertSame(['Alice', 'Alice', 'Alice'], [$data->required->name, $data->items[0]?->name, $data->nullable?->name]);
+    }
+
+    public function test_a_nested_instance_is_used_as_built(): void
+    {
+        $instance = new NestedRulesNameData('ab');
+
+        $data = NestedRulesParentData::fromValidated(['required' => ['name' => 'Alice'], 'items' => [], 'nullable' => $instance]);
+
+        $this->assertSame($instance, $data->nullable);
+    }
+
+    public function test_nested_input_hydration_cannot_read_is_left_to_hydration(): void
+    {
+        $this->expectException(DataHydrationException::class);
+
+        NestedRulesParentData::fromValidated(['required' => ['name' => 'Alice'], 'items' => [], 'nullable' => '{oops']);
     }
 
     /**
