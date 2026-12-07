@@ -8,6 +8,7 @@ use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
+use StdOut\SimpleDataObjects\Tests\Fixtures\AliasedNestedRulesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NestedRulesParentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NestedRulesTreeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NestedWithoutRulesData;
@@ -102,6 +103,54 @@ class NestedRulesTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertSame(['payment.last4'], array_keys($e->errors()));
         }
+    }
+
+    /** @return iterable<string, array{0: array<string, mixed>, 1: string}> */
+    public static function nestedValuesUnderAnAlias(): iterable
+    {
+        $valid = [
+            'payment_method' => ['type' => 'card', 'amount' => 1, 'last4' => '1234'],
+            'holder_in' => [],
+            'holders_in' => [],
+        ];
+
+        yield 'discriminated value under its PHP name' => [
+            ['paymentMethod' => ['type' => 'card', 'amount' => 1, 'last4' => '1']] + array_diff_key($valid, ['payment_method' => true]),
+            'payment_method.last4',
+        ];
+        yield 'class with only presence-dependent rules under its PHP name' => [
+            ['holder' => ['leaf' => ['name' => 'Al']]] + array_diff_key($valid, ['holder_in' => true]),
+            'holder_in.leaf.name',
+        ];
+        yield 'collection of such classes under its PHP name' => [
+            ['holders' => [['leaf' => ['name' => 'Al']]]] + array_diff_key($valid, ['holders_in' => true]),
+            'holders_in.0.leaf.name',
+        ];
+    }
+
+    /** @param  array<string, mixed>  $input */
+    #[DataProvider('nestedValuesUnderAnAlias')]
+    public function test_nested_rules_apply_when_the_value_arrives_under_an_alias(array $input, string $errorKey): void
+    {
+        try {
+            AliasedNestedRulesData::fromValidated($input);
+            $this->fail('Expected a ValidationException.');
+        } catch (ValidationException $e) {
+            $this->assertSame([$errorKey], array_keys($e->errors()));
+        }
+    }
+
+    public function test_valid_nested_values_under_an_alias_pass(): void
+    {
+        $data = AliasedNestedRulesData::fromValidated([
+            'paymentMethod' => ['type' => 'card', 'amount' => 1, 'last4' => '1234'],
+            'holder' => ['leaf' => ['name' => 'Alice']],
+            'holders' => [['leaf' => ['name' => 'Alice']]],
+        ]);
+
+        $this->assertSame('1234', $data->paymentMethod->last4);
+        $this->assertSame('Alice', $data->holder->leaf?->name);
+        $this->assertCount(1, $data->holders);
     }
 
     public function test_nested_classes_without_rules_skip_validation(): void
