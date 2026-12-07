@@ -7,6 +7,23 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.3] — 2026-12-07
+
+### Fixed
+- `fromResult()` and `fromValidatedResult()` no longer reveal the value of a
+  `#[Sensitive]` nested data or `#[DataCollection]` property: the nested
+  class's errors, which name the rejected value, were copied into
+  `errors()` under dotted keys. The property now reports the same
+  `Invalid value for sensitive field` message `from()` throws, also when
+  a property pipe fails.
+- A `#[Sensitive, Flatten]` property is now redacted too, by `from()` as
+  well as by `fromResult()`.
+- `fromValidatedResult()` no longer reveals the message of a failing pipe
+  on a `#[Sensitive]` property, which can name the value. It reports the
+  sensitive-field message, as `fromResult()` does.
+- The metadata cache format changed, so cache files written by an earlier
+  version are rebuilt on first use.
+
 ## [3.0.2] — 2026-12-07
 
 ### Fixed
@@ -795,7 +812,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...HEAD
+[3.0.3]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/std-out/simple-data-objects/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/std-out/simple-data-objects/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/std-out/simple-data-objects/compare/v2.9.0...v3.0.0
