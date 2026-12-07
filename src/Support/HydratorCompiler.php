@@ -346,7 +346,7 @@ final class HydratorCompiler
 
             // #[Flatten] consumes the whole input array (nested class enforced at build time)
             if ($param->flatten) {
-                $args[] = "\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::cast(\$p[{$i}], \$d)";
+                $args[] = self::flattenRead($i, $param, $classExport);
 
                 continue;
             }
@@ -396,6 +396,21 @@ final class HydratorCompiler
         $body .= "    {$var} = {$expr};\n";
 
         return [$var, "{$var} !== null"];
+    }
+
+    private static function flattenRead(int $i, ParameterMeta $param, string $classExport): string
+    {
+        return $param->isSensitive
+            ? "\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::castSensitive(\$p[{$i}], \$d, {$classExport})"
+            : "\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::cast(\$p[{$i}], \$d)";
+    }
+
+    /** Message that replaces every error of a #[Sensitive] field, so its value cannot leak through errors(). */
+    private static function sensitiveError(ParameterMeta $param, string $classExport): string
+    {
+        $field = var_export((string) $param->inputNames[0], true);
+
+        return "\\StdOut\\SimpleDataObjects\\Exceptions\\DataHydrationException::invalidSensitiveValue({$classExport}, {$field})->getMessage()";
     }
 
     private static function plainRead(int $i, ParameterMeta $param, string $read): string
@@ -477,7 +492,7 @@ final class HydratorCompiler
 
             // #[Flatten] consumes the whole input array (nested class enforced at build time)
             if ($param->flatten) {
-                $body .= "    {$target} = \\StdOut\\SimpleDataObjects\\Support\\ValueCaster::cast(\$p[{$i}], \$d);\n";
+                $body .= "    {$target} = ".self::flattenRead($i, $param, $classExport).";\n";
 
                 continue;
             }
@@ -667,7 +682,7 @@ final class HydratorCompiler
     private static function buildCollectingField(int $i, ParameterMeta $param, string $class, string $target): string
     {
         if ($param->flatten) {
-            return self::buildCollectingFlattenField($i, $param, $target);
+            return self::buildCollectingFlattenField($i, $param, $class, $target);
         }
 
         if ($param->caster === null && $param->dataCollectionClass !== null) {
@@ -690,18 +705,21 @@ final class HydratorCompiler
             ."    }\n";
     }
 
-    private static function buildCollectingFlattenField(int $i, ParameterMeta $param, string $target): string
+    private static function buildCollectingFlattenField(int $i, ParameterMeta $param, string $class, string $target): string
     {
         $nestedClass = "\\{$param->nestedDataClass}";
         $fr = "\$fr{$i}";
+        $failure = $param->isSensitive
+            ? '        $errors['.var_export($param->inputNames[0], true).'] = '.self::sensitiveError($param, var_export($class, true)).";\n"
+            : "        foreach ({$fr}->errors() as \$ek => \$em) {\n"
+                ."            \$errors[\$ek] = \$em;\n"
+                ."        }\n";
 
         return "    {$fr} = {$nestedClass}::fromResult(\$d);\n"
             ."    if ({$fr}->ok()) {\n"
             ."        {$target} = {$fr}->value();\n"
             ."    } else {\n"
-            ."        foreach ({$fr}->errors() as \$ek => \$em) {\n"
-            ."            \$errors[\$ek] = \$em;\n"
-            ."        }\n"
+            .$failure
             ."    }\n";
     }
 
@@ -724,6 +742,12 @@ final class HydratorCompiler
 
         $raw = "\$raw{$i}";
         $fr = "\$fr{$i}";
+        $caught = $param->isSensitive ? self::sensitiveError($param, $classExport) : '$e->getMessage()';
+        $failure = $param->isSensitive
+            ? "                    \$errors[{$missingKey}] = {$caught};\n"
+            : "                    foreach ({$fr}->errors() as \$ek => \$em) {\n"
+                ."                        \$errors[{$prefix}.'.'.\$ek] = \$em;\n"
+                ."                    }\n";
         $pipe = $param->pipes !== []
             ? "            {$raw} = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::runOnValue({$raw}, ".var_export($param->phpName, true).", \$p[{$i}]->pipes);\n"
             : '';
@@ -742,13 +766,11 @@ final class HydratorCompiler
             ."                if ({$fr}->ok()) {\n"
             ."                    {$target} = {$fr}->value();\n"
             ."                } else {\n"
-            ."                    foreach ({$fr}->errors() as \$ek => \$em) {\n"
-            ."                        \$errors[{$prefix}.'.'.\$ek] = \$em;\n"
-            ."                    }\n"
+            .$failure
             ."                }\n"
             ."            }\n"
             ."        } catch (\\Throwable \$e) {\n"
-            ."            \$errors[{$missingKey}] = \$e->getMessage();\n"
+            ."            \$errors[{$missingKey}] = {$caught};\n"
             ."        }\n"
             ."    } else {\n"
             ."        {$absent}\n"
@@ -778,6 +800,12 @@ final class HydratorCompiler
         $idx = "\$idx{$i}";
         $item = "\$item{$i}";
         $ir = "\$ir{$i}";
+        $caught = $param->isSensitive ? self::sensitiveError($param, $classExport) : '$e->getMessage()';
+        $failure = $param->isSensitive
+            ? "                        \$errors[{$missingKey}] = {$caught};\n"
+            : "                        foreach ({$ir}->errors() as \$ek => \$em) {\n"
+                ."                            \$errors[{$prefix}.'.'.{$idx}.'.'.\$ek] = \$em;\n"
+                ."                        }\n";
         $nullBranch = $param->allowsNull ? 'null' : 'new \\StdOut\\SimpleDataObjects\\TypedDataCollection()';
         $pipe = $param->pipes !== []
             ? "            {$raw} = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::runOnValue({$raw}, ".var_export($param->phpName, true).", \$p[{$i}]->pipes);\n"
@@ -803,9 +831,7 @@ final class HydratorCompiler
             ."                        {$items}[] = {$ir}->value();\n"
             ."                    } else {\n"
             ."                        {$ok} = false;\n"
-            ."                        foreach ({$ir}->errors() as \$ek => \$em) {\n"
-            ."                            \$errors[{$prefix}.'.'.{$idx}.'.'.\$ek] = \$em;\n"
-            ."                        }\n"
+            .$failure
             ."                    }\n"
             ."                }\n"
             ."                if ({$ok}) {\n"
@@ -813,7 +839,7 @@ final class HydratorCompiler
             ."                }\n"
             ."            }\n"
             ."        } catch (\\Throwable \$e) {\n"
-            ."            \$errors[{$missingKey}] = \$e->getMessage();\n"
+            ."            \$errors[{$missingKey}] = {$caught};\n"
             ."        }\n"
             ."    } else {\n"
             ."        {$absent}\n"

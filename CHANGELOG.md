@@ -7,6 +7,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `fromResult()` and `fromValidatedResult()` no longer reveal the value of a
+  `#[Sensitive]` nested data or `#[DataCollection]` property: the nested
+  class's errors, which name the rejected value, were copied into
+  `errors()` under dotted keys. The property now reports the same
+  `Invalid value for sensitive field` message `from()` throws, also when
+  a property pipe fails.
+- A `#[Sensitive, Flatten]` property is now redacted too, by `from()` as
+  well as by `fromResult()`.
+- The metadata cache format changed, so cache files written by an earlier
+  version are rebuilt on first use.
+
 ## [3.0.2] — 2026-12-07
 
 ### Fixed

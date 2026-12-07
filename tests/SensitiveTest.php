@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use StdOut\SimpleDataObjects\BaseData;
 use StdOut\SimpleDataObjects\Concerns\HasSensitiveFields;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Support\ParameterMeta;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveCardData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveFlattenData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveFlattenNoConstructorData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveNestedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveOptionalData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitivePrivateData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveSubclassData;
@@ -139,6 +144,73 @@ class SensitiveTest extends TestCase
             ['status' => "Invalid value for sensitive field 'status' of ".SensitiveCardData::class.'.'],
             $result->errors(),
         );
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string}> */
+    public static function invalidSensitiveNestedInput(): iterable
+    {
+        $valid = ['item' => ['status' => 'active'], 'items' => []];
+
+        yield 'nested value' => [['item' => ['status' => 'secret-4242'], 'items' => []], 'item'];
+        yield 'nested value as JSON' => [[...$valid, 'nullable' => '{"status":"secret-4242"}'], 'nullable'];
+        yield 'nested value hydration cannot read' => [[...$valid, 'nullable' => 'secret-4242'], 'nullable'];
+        yield 'collection item' => [[...$valid, 'items' => [['status' => 'active'], ['status' => 'secret-4242']]], 'items'];
+        yield 'collection item hydration cannot read' => [[...$valid, 'items' => ['secret-4242']], 'items'];
+    }
+
+    /** @param  array<string, mixed>  $input */
+    #[DataProvider('invalidSensitiveNestedInput')]
+    public function test_invalid_sensitive_nested_value_is_not_echoed_by_result_methods(array $input, string $field): void
+    {
+        $expected = [$field => "Invalid value for sensitive field '{$field}' of ".SensitiveNestedData::class.'.'];
+
+        $this->assertSame($expected, SensitiveNestedData::fromResult($input)->errors());
+        $this->assertSame($expected, SensitiveNestedData::fromValidatedResult($input)->errors());
+    }
+
+    public function test_failing_pipe_on_a_sensitive_nested_value_is_not_echoed_by_from_result(): void
+    {
+        $errors = SensitiveNestedData::fromResult([
+            'item' => ['status' => 'active'],
+            'items' => [],
+            'piped' => ['status' => 'active'],
+            'pipedItems' => [['status' => 'active']],
+        ])->errors();
+
+        $this->assertSame([
+            'piped' => "Invalid value for sensitive field 'piped' of ".SensitiveNestedData::class.'.',
+            'pipedItems' => "Invalid value for sensitive field 'pipedItems' of ".SensitiveNestedData::class.'.',
+        ], $errors);
+    }
+
+    public function test_valid_sensitive_nested_values_are_hydrated(): void
+    {
+        $data = SensitiveNestedData::fromResult(['item' => ['status' => 'active'], 'items' => [['status' => 'inactive']], 'nullable' => null])->value();
+
+        $this->assertSame([Status::Active, Status::Inactive, null], [$data->item->status, $data->items[0]?->status, $data->nullable]);
+    }
+
+    /** @return iterable<string, array{class-string<BaseData>}> */
+    public static function sensitiveFlattenClasses(): iterable
+    {
+        yield 'constructor' => [SensitiveFlattenData::class];
+        yield 'without constructor' => [SensitiveFlattenNoConstructorData::class];
+    }
+
+    /** @param  class-string<BaseData>  $class */
+    #[DataProvider('sensitiveFlattenClasses')]
+    public function test_invalid_sensitive_flattened_value_is_not_echoed(string $class): void
+    {
+        $message = "Invalid value for sensitive field 'status' of {$class}.";
+
+        try {
+            $class::from(['status' => 'secret-4242']);
+            $this->fail('Expected DataHydrationException.');
+        } catch (DataHydrationException $e) {
+            $this->assertSame($message, $e->getMessage());
+        }
+
+        $this->assertSame(['status' => $message], $class::fromResult(['status' => 'secret-4242'])->errors());
     }
 
     public function test_invalid_sensitive_value_is_not_echoed_by_with(): void
