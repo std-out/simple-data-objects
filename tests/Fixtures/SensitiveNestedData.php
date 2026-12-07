@@ -26,5 +26,7 @@ final class SensitiveNestedData extends BaseData
         public readonly ?SensitiveStatusData $piped = null,
         #[Sensitive, DataCollection(SensitiveStatusData::class), Pipe(ThrowingValuePipe::class)]
         public readonly ?TypedDataCollection $pipedItems = null,
+        #[Sensitive, Pipe(ThrowingValuePipe::class)]
+        public readonly ?string $pin = null,
     ) {}
 }

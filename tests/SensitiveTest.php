@@ -156,6 +156,9 @@ class SensitiveTest extends TestCase
         yield 'nested value hydration cannot read' => [[...$valid, 'nullable' => 'secret-4242'], 'nullable'];
         yield 'collection item' => [[...$valid, 'items' => [['status' => 'active'], ['status' => 'secret-4242']]], 'items'];
         yield 'collection item hydration cannot read' => [[...$valid, 'items' => ['secret-4242']], 'items'];
+        yield 'failing pipe on a nested value' => [[...$valid, 'piped' => ['status' => 'active']], 'piped'];
+        yield 'failing pipe on a collection' => [[...$valid, 'pipedItems' => [['status' => 'active']]], 'pipedItems'];
+        yield 'failing pipe on a scalar' => [[...$valid, 'pin' => '4242'], 'pin'];
     }
 
     /** @param  array<string, mixed>  $input */
@@ -166,21 +169,6 @@ class SensitiveTest extends TestCase
 
         $this->assertSame($expected, SensitiveNestedData::fromResult($input)->errors());
         $this->assertSame($expected, SensitiveNestedData::fromValidatedResult($input)->errors());
-    }
-
-    public function test_failing_pipe_on_a_sensitive_nested_value_is_not_echoed_by_from_result(): void
-    {
-        $errors = SensitiveNestedData::fromResult([
-            'item' => ['status' => 'active'],
-            'items' => [],
-            'piped' => ['status' => 'active'],
-            'pipedItems' => [['status' => 'active']],
-        ])->errors();
-
-        $this->assertSame([
-            'piped' => "Invalid value for sensitive field 'piped' of ".SensitiveNestedData::class.'.',
-            'pipedItems' => "Invalid value for sensitive field 'pipedItems' of ".SensitiveNestedData::class.'.',
-        ], $errors);
     }
 
     public function test_valid_sensitive_nested_values_are_hydrated(): void

@@ -16,6 +16,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   a property pipe fails.
 - A `#[Sensitive, Flatten]` property is now redacted too, by `from()` as
   well as by `fromResult()`.
+- `fromValidatedResult()` no longer reveals the message of a failing pipe
+  on a `#[Sensitive]` property, which can name the value. It reports the
+  sensitive-field message, as `fromResult()` does.
 - The metadata cache format changed, so cache files written by an earlier
   version are rebuilt on first use.
 

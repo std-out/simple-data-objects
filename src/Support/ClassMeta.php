@@ -6,6 +6,7 @@ namespace StdOut\SimpleDataObjects\Support;
 
 use Illuminate\Support\Arr;
 use StdOut\SimpleDataObjects\Contracts\DataPipe;
+use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 
 final class ClassMeta
 {
@@ -165,7 +166,9 @@ final class ClassMeta
                 try {
                     $data[$name] = PipelineRunner::runOnValue($data[$name], $param->phpName, $param->pipes);
                 } catch (\Throwable $e) {
-                    $errors[$param->inputNames[0]] = $e->getMessage();
+                    $errors[$param->inputNames[0]] = $param->isSensitive
+                        ? DataHydrationException::invalidSensitiveValue($class, (string) $param->inputNames[0])->getMessage()
+                        : $e->getMessage();
                 }
 
                 break;
