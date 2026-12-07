@@ -72,11 +72,15 @@ final class ClassMeta
                 $validationRules[$inputName] = $meta->rules;
             }
 
-            if (($meta->rules !== [] || $meta->nestedRules !== []) && count($meta->inputNames) > 1) {
+            $isNested = $meta->nestedDataClass !== null || $meta->dataCollectionClass !== null;
+
+            // A nested value's rules can be resolved only at validation time (discriminated
+            // targets, presence-dependent fields), so every alias must reach the primary key.
+            if (($meta->rules !== [] || $isNested) && count($meta->inputNames) > 1) {
                 $validationAliases[$inputName] = array_slice($meta->inputNames, 1);
             }
 
-            if ($meta->nestedDataClass !== null || $meta->dataCollectionClass !== null) {
+            if ($isNested) {
                 $cascadesNestedRules = true;
             }
 

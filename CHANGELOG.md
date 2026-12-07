@@ -7,6 +7,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `fromValidated()`, `fromValidatedResult()` and `validate()` now apply a
+  nested class's rules when the value arrives under an alias of a mapped
+  property (for example its PHP name next to `#[MapInputName]`). Before,
+  a nested `#[Discriminator]` base, or a class whose rules are all on
+  nullable, defaulted or `Optional` properties, was hydrated from the
+  alias without being validated.
+
 ## [3.0.0] — 2026-11-27
 
 Every change rejects input that 2.x accepted silently or turned into
