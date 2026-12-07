@@ -7,6 +7,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `fromValidated()`, `fromValidatedResult()` and `validate()` now apply a
+  nested class's rules to a nested value given as a JSON string, a
+  `stdClass`, an `Arrayable` or a `Traversable`, and to collection items
+  in those forms. Hydration accepted those forms but validation checked
+  only arrays, so a nullable, defaulted or `Optional` nested value passed
+  unvalidated, and a valid JSON value for a required one was rejected.
+  An instance of the nested class is still used as built.
+
 ## [3.0.1] — 2026-12-07
 
 ### Fixed
