@@ -243,41 +243,28 @@ final class HydratorCompiler
         }
 
         $unknownCheck = self::buildUnknownKeysCheck($class, $meta);
-        [$body, $argList] = self::buildParts($class, $meta, coerceInline: false);
-        $construct = "new \\{$class}({$argList})";
-        $rethrow = "throw \\StdOut\\SimpleDataObjects\\Support\\Redactor::scrubConstructorArguments(\$e, \\{$class}::class);";
-        $catch = static fn (string $retry): string => "    } catch (\\Throwable \$e) {\n"
-            ."        if (! \$e instanceof \\TypeError || (\$c = \\StdOut\\SimpleDataObjects\\Support\\ScalarCoercion::input(\$d, \$p)) === null) {\n"
-            ."            {$rethrow}\n"
-            ."        }\n"
-            ."        \$d = \$c;\n"
-            ."        try {\n"
-            ."            {$retry}\n"
-            ."        } catch (\\Throwable \$e) {\n"
-            ."            {$rethrow}\n"
-            ."        }\n"
+        [$body, $argList] = self::buildParts($class, $meta);
+        $scrub = "    } catch (\\Throwable \$e) {\n"
+            ."        throw \\StdOut\\SimpleDataObjects\\Support\\Redactor::scrubConstructorArguments(\$e, \\{$class}::class);\n"
             ."    }\n";
 
         if ($meta->hasExtraProperties) {
             $extraBody = self::buildPropertyAssignments($class, $meta, includePipesPrelude: false);
-            $retry = $catch("\$o = {$construct};");
 
             return <<<PHP
             static function (#[\\SensitiveParameter] array \$d) use (\$p, \$pipes): \\{$class} {
             {$unknownCheck}{$body}    try {
-                    \$o = {$construct};
-            {$retry}{$extraBody}    return \$o;
+                    \$o = new \\{$class}({$argList});
+            {$scrub}{$extraBody}    return \$o;
             }
             PHP;
         }
 
-        $retry = $catch("return {$construct};");
-
         return <<<PHP
         static function (#[\\SensitiveParameter] array \$d) use (\$p, \$pipes): \\{$class} {
         {$unknownCheck}{$body}    try {
-                return {$construct};
-        {$retry}}
+                return new \\{$class}({$argList});
+        {$scrub}}
         PHP;
     }
 
@@ -339,7 +326,7 @@ final class HydratorCompiler
      *
      * @return array{0: string, 1: string} pipeline body and argument list
      */
-    private static function buildParts(string $class, ClassMeta $meta, bool $coerceInline = true): array
+    private static function buildParts(string $class, ClassMeta $meta): array
     {
         $classExport = var_export($class, true);
         $body = '';
@@ -364,12 +351,12 @@ final class HydratorCompiler
                 continue;
             }
 
-            $f = self::fieldAccessExpr($i, $param, $classExport, $body, $coerceInline);
+            $f = self::fieldAccessExpr($i, $param, $classExport, $body);
 
             // Missing key and explicit null both resolve to null — ?? is exact here,
             // but only for a single name: with aliases, $d[null] would read the "" key.
             if (count($param->inputNames) === 1 && $param->isPlain && $param->allowsNull && ! $param->isOptional && (! $param->hasDefault || $param->defaultValue === null)) {
-                $args[] = $coerceInline ? self::plainRead($i, $param, "\$d[{$f['key']}] ?? null") : "\$d[{$f['key']}] ?? null";
+                $args[] = self::plainRead($i, $param, "\$d[{$f['key']}] ?? null");
 
                 continue;
             }
@@ -436,13 +423,12 @@ final class HydratorCompiler
      *
      * @return array{key: string, presence: string, present: string, absent: string, missingKey: string}
      */
-    private static function fieldAccessExpr(int $i, ParameterMeta $param, string $classExport, string &$body, bool $coerceInline = true): array
+    private static function fieldAccessExpr(int $i, ParameterMeta $param, string $classExport, string &$body): array
     {
         [$key, $presence] = self::resolveKeyExpr($i, $param->inputNames, $body);
 
         $present = match (true) {
-            $param->isPlain && $coerceInline => self::plainRead($i, $param, "\$d[{$key}]"),
-            $param->isPlain => "\$d[{$key}]",
+            $param->isPlain => self::plainRead($i, $param, "\$d[{$key}]"),
             $param->isSensitive => "\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::castSensitive(\$p[{$i}], \$d[{$key}], {$classExport})",
             default => "\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::cast(\$p[{$i}], \$d[{$key}])",
         };

@@ -11,33 +11,6 @@ final class ScalarCoercion
 {
     private const float INT_LIMIT = 9.2233720368547758E18;
 
-    /**
-     * @param  array<mixed>  $d
-     * @param  array<int, ParameterMeta>  $parameters
-     * @return array<mixed>|null
-     */
-    public static function input(#[\SensitiveParameter] array $d, array $parameters): ?array
-    {
-        $coerced = null;
-
-        foreach ($parameters as $param) {
-            if ($param->scalarType === null || ! $param->isPlain) {
-                continue;
-            }
-
-            foreach ($param->inputNames as $name) {
-                if (! array_key_exists($name, $d) || self::fits($d[$name], $param)) {
-                    continue;
-                }
-
-                $coerced ??= $d;
-                $coerced[$name] = self::coerce($d[$name], $param->scalarType, (string) $param->inputNames[0]);
-            }
-        }
-
-        return $coerced;
-    }
-
     public static function coerce(#[\SensitiveParameter] mixed $value, string $type, string $field): int|float|string|bool
     {
         $coerced = match ($type) {
@@ -51,16 +24,6 @@ final class ScalarCoercion
             $field,
             new InvalidArgumentException('Cannot convert '.get_debug_type($value)." to {$type} without loss."),
         );
-    }
-
-    private static function fits(#[\SensitiveParameter] mixed $value, ParameterMeta $param): bool
-    {
-        return ($value === null && $param->allowsNull) || match ($param->scalarType) {
-            'int' => is_int($value),
-            'float' => is_float($value) || is_int($value),
-            'string' => is_string($value),
-            default => is_bool($value),
-        };
     }
 
     private static function toInt(#[\SensitiveParameter] mixed $value): ?int

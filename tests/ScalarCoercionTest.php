@@ -139,6 +139,13 @@ class ScalarCoercionTest extends TestCase
         $this->assertSame(['4111', 5, 'r'], [$data->pan, $data->amount, $data->reference]);
     }
 
+    public function test_only_the_alias_that_is_read_is_coerced(): void
+    {
+        $data = ScalarData::from(['int' => '5', 'flag' => true, 'is_flag' => 'not a bool']);
+
+        $this->assertSame([5, true], [$data->int, $data->flag]);
+    }
+
     public function test_cast_properties_are_left_to_their_cast(): void
     {
         $this->assertSame([1, 5], [ScalarData::from(['casted' => '1.9', 'int' => '5'])->casted, ScalarData::from(['int' => '5'])->int]);

@@ -14,6 +14,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   a nested `#[Discriminator]` base, or a class whose rules are all on
   nullable, defaulted or `Optional` properties, was hydrated from the
   alias without being validated.
+- `from()` and the collection methods convert a scalar property before
+  calling the constructor, instead of after the constructor rejects it
+  with a `TypeError`. String input for `int`, `float` and
+  `bool` properties (CSV rows, query strings, form data) no longer pays
+  for an exception and a second constructor call on every row, which
+  cost 3.0.0 about a quarter of its CSV import throughput.
+- A value under an alias that hydration does not read is no longer
+  converted, so it can no longer make `from()` throw.
+- The metadata cache format is `sdo-cache-6`: hydrators compiled into
+  cache files by 3.0.0 call a method this release removes, so those
+  files are rebuilt on first use instead of failing.
 
 ## [3.0.0] — 2026-11-27
 
