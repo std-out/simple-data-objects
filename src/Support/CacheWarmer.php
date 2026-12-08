@@ -22,18 +22,24 @@ final class CacheWarmer
      */
     public static function warm(string $storagePath, array $paths): array
     {
+        $classes = self::discover($paths);
+
+        // Build every class from its code before persisting any: a class reads
+        // its nested classes' metadata, which must not come from a stale file.
+        MetadataRegistry::setStoragePath('');
+        MetadataRegistry::clearCache();
+
+        foreach ($classes as $class) {
+            self::build($class, MetadataRegistry::get(...));
+        }
+
         MetadataRegistry::setStoragePath($storagePath);
 
         $warmed = [];
         $skipped = [];
 
-        foreach (self::discover($paths) as $class) {
-            try {
-                MetadataRegistry::refresh($class);
-            } catch (\Throwable $e) {
-                // Fail fast, but name the offending class — deploy logs must be actionable
-                throw new \RuntimeException("Cannot warm {$class}: {$e->getMessage()}", 0, $e);
-            }
+        foreach ($classes as $class) {
+            self::build($class, MetadataRegistry::refresh(...));
 
             if (MetadataRegistry::isPersisted($class)) {
                 $warmed[] = $class;
@@ -44,6 +50,17 @@ final class CacheWarmer
         }
 
         return ['warmed' => $warmed, 'skipped' => $skipped];
+    }
+
+    /** @param  \Closure(class-string): ClassMeta  $build */
+    private static function build(string $class, \Closure $build): void
+    {
+        try {
+            $build($class);
+        } catch (\Throwable $e) {
+            // Fail fast, but name the offending class — deploy logs must be actionable
+            throw new \RuntimeException("Cannot warm {$class}: {$e->getMessage()}", 0, $e);
+        }
     }
 
     /**

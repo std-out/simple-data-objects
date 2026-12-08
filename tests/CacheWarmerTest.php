@@ -11,6 +11,8 @@ use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Support\TypeScriptGenerator;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PaymentMethodData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SecretData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StaleRulesParentData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StaleRulesZipData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 
 class CacheWarmerTest extends TestCase
@@ -177,5 +179,21 @@ class CacheWarmerTest extends TestCase
         $output = TypeScriptGenerator::generate(CacheWarmer::discover([__DIR__.'/Fixtures/PaymentMethodData.php']));
 
         $this->assertStringContainsString('export type PaymentMethodData = CardPaymentData | BankPaymentData;', $output);
+    }
+
+    public function test_warm_builds_nested_rules_from_the_class_not_a_stale_cache_file(): void
+    {
+        $paths = [__DIR__.'/Fixtures/StaleRulesParentData.php', __DIR__.'/Fixtures/StaleRulesZipData.php'];
+        CacheWarmer::warm($this->cacheDir, $paths);
+
+        $childFile = $this->cacheDir.'/'.hash('sha256', StaleRulesZipData::class).'.meta.php';
+        file_put_contents($childFile, str_replace("'size:5'", "'size:9'", (string) file_get_contents($childFile)));
+        MetadataRegistry::flush();
+
+        CacheWarmer::warm($this->cacheDir, $paths);
+        MetadataRegistry::flush();
+        MetadataRegistry::setStoragePath($this->cacheDir);
+
+        $this->assertSame(['size:5'], MetadataRegistry::get(StaleRulesParentData::class)->validationRules['address.zip']);
     }
 }

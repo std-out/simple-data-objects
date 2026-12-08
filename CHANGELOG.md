@@ -28,6 +28,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   abstract class, so a deploy kept the parent's stale cache file and
   rejected a newly mapped subtype, and the TypeScript output referenced a
   union type it never declared.
+- Warming the cache now builds a class's nested rules from the nested
+  class's code. It read them from the nested class's cache file before
+  that file was rebuilt, so after a change to a nested class's
+  `#[Rules]` the parent kept validating with the old ones.
 - The metadata cache format changed, so cache files written by an earlier
   version are rebuilt on first use.
 
