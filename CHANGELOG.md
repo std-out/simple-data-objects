@@ -23,6 +23,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   hydrated instance, as PHP does for `new Cart()`. Hydration reused the
   single object read when the metadata was built, so every instance
   shared it and a change to one showed up in all of them.
+- `sdo:warm`, `bin/sdo-warm`, `sdo:typescript` and `bin/sdo-typescript`
+  now include an abstract `#[Discriminator]` class. They skipped every
+  abstract class, so a deploy kept the parent's stale cache file and
+  rejected a newly mapped subtype, and the TypeScript output referenced a
+  union type it never declared.
 - The metadata cache format changed, so cache files written by an earlier
   version are rebuilt on first use.
 

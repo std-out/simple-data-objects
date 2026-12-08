@@ -6,6 +6,7 @@ namespace StdOut\SimpleDataObjects\Support;
 
 use PhpToken;
 use ReflectionClass;
+use StdOut\SimpleDataObjects\Attributes\Discriminator;
 use StdOut\SimpleDataObjects\BaseData;
 
 /**
@@ -86,7 +87,7 @@ final class CacheWarmer
         foreach ($paths as $path) {
             foreach (self::phpFiles($path) as $file) {
                 foreach (self::classesInFile($file) as $fqcn) {
-                    if (is_subclass_of($fqcn, BaseData::class) && ! (new ReflectionClass($fqcn))->isAbstract()) {
+                    if (is_subclass_of($fqcn, BaseData::class) && self::hasMetadata(new ReflectionClass($fqcn))) {
                         $classes[] = $fqcn;
                     }
                 }
@@ -96,6 +97,16 @@ final class CacheWarmer
         sort($classes);
 
         return $classes;
+    }
+
+    /**
+     * An abstract class is hydrated only as a #[Discriminator] dispatcher.
+     *
+     * @param  ReflectionClass<BaseData>  $class
+     */
+    private static function hasMetadata(ReflectionClass $class): bool
+    {
+        return ! $class->isAbstract() || $class->getAttributes(Discriminator::class) !== [];
     }
 
     /** @return list<string> */
