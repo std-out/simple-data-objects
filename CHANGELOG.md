@@ -18,6 +18,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   coerce a union-typed value PHP would convert with loss, such as `1.5`
   for `int|string`, which `from()` rejects. Their compiled hydrators ran
   without strict types unless they were read from the metadata cache.
+- A constructor default built with `new`, such as
+  `ArrayObject $items = new ArrayObject()`, is now built again for every
+  hydrated instance, as PHP does for `new Cart()`. Hydration reused the
+  single object read when the metadata was built, so every instance
+  shared it and a change to one showed up in all of them.
+- The metadata cache format changed, so cache files written by an earlier
+  version are rebuilt on first use.
 
 ## [3.0.3] — 2026-12-07
 

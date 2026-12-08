@@ -16,6 +16,15 @@ final class ParameterMeta
     public readonly bool $isPlain;
 
     /**
+     * True for a constructor default that holds an object built by `new`:
+     * PHP builds it again for every call, so hydration must not reuse one.
+     */
+    public readonly bool $hasObjectDefault;
+
+    /** @var array<string, array<string, \ReflectionParameter>> */
+    private static array $defaultReaders = [];
+
+    /**
      * @param  list<string|int>  $inputNames  Accepted input keys, tried in order — first present wins.
      * @param  class-string|null  $nestedDataClass
      * @param  class-string|null  $enumClass
@@ -57,6 +66,20 @@ final class ParameterMeta
             && $enumClass === null
             && $dataCollectionClass === null
             && $pipes === [];
+        $this->hasObjectDefault = $hasDefault && $viaConstructor && self::holdsObject($defaultValue);
+    }
+
+    /** @param  class-string  $class */
+    public function freshDefault(string $class): mixed
+    {
+        return (self::$defaultReaders[$class][$this->phpName] ??= new \ReflectionParameter([$class, '__construct'], $this->phpName))->getDefaultValue();
+    }
+
+    private static function holdsObject(mixed $value): bool
+    {
+        return is_array($value)
+            ? array_any($value, self::holdsObject(...))
+            : is_object($value) && ! $value instanceof \UnitEnum;
     }
 
     /** @param  array<string, mixed>  $state */

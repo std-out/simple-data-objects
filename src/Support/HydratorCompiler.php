@@ -398,6 +398,11 @@ final class HydratorCompiler
         return [$var, "{$var} !== null"];
     }
 
+    private static function defaultRead(int $i, ParameterMeta $param, string $classExport): string
+    {
+        return $param->hasObjectDefault ? "\$p[{$i}]->freshDefault({$classExport})" : "\$p[{$i}]->defaultValue";
+    }
+
     private static function flattenRead(int $i, ParameterMeta $param, string $classExport): string
     {
         return $param->isSensitive
@@ -452,7 +457,7 @@ final class HydratorCompiler
 
         $absent = match (true) {
             $param->isOptional => '\\StdOut\\SimpleDataObjects\\Optional::missing()',
-            $param->hasDefault => "\$p[{$i}]->defaultValue",
+            $param->hasDefault => self::defaultRead($i, $param, $classExport),
             $param->allowsNull => 'null',
             default => "throw \\StdOut\\SimpleDataObjects\\Exceptions\\DataHydrationException::missingField({$classExport}, {$missingKey})",
         };
@@ -735,7 +740,7 @@ final class HydratorCompiler
 
         $absent = match (true) {
             $param->isOptional => "{$target} = \\StdOut\\SimpleDataObjects\\Optional::missing();",
-            $param->hasDefault => "{$target} = \$p[{$i}]->defaultValue;",
+            $param->hasDefault => "{$target} = ".self::defaultRead($i, $param, $classExport).';',
             $param->allowsNull => "{$target} = null;",
             default => "\$errors[{$missingKey}] = \\StdOut\\SimpleDataObjects\\Exceptions\\DataHydrationException::missingField({$classExport}, {$missingKey})->getMessage();",
         };
@@ -789,7 +794,7 @@ final class HydratorCompiler
 
         $absent = match (true) {
             $param->isOptional => "{$target} = \\StdOut\\SimpleDataObjects\\Optional::missing();",
-            $param->hasDefault => "{$target} = \$p[{$i}]->defaultValue;",
+            $param->hasDefault => "{$target} = ".self::defaultRead($i, $param, $classExport).';',
             $param->allowsNull => "{$target} = null;",
             default => "\$errors[{$missingKey}] = \\StdOut\\SimpleDataObjects\\Exceptions\\DataHydrationException::missingField({$classExport}, {$missingKey})->getMessage();",
         };

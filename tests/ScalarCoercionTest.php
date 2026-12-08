@@ -195,4 +195,3 @@ class ScalarCoercionTest extends TestCase
         $class::fromLazy([$field => 1.5])->{$field};
     }
 }
-

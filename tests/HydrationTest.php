@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Tests;
 
 use JsonSerializable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\InputNormalizer;
 use StdOut\SimpleDataObjects\Tests\Fixtures\MultiUnionData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NullableData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ObjectDefaultCartData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Priority;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ProfileData;
@@ -312,5 +314,29 @@ class HydrationTest extends TestCase
         $this->expectException(DataHydrationException::class);
 
         TicketData::from(['title' => 'Bug', 'priority' => 'Low', 'fallbackPriority' => 'Nope']);
+    }
+
+    /** @return iterable<string, array{\Closure(array<string, mixed>): ObjectDefaultCartData}> */
+    public static function entryPoints(): iterable
+    {
+        yield 'from' => [ObjectDefaultCartData::from(...)];
+        yield 'fromResult' => [static fn (array $data): ObjectDefaultCartData => ObjectDefaultCartData::fromResult($data)->value()];
+        yield 'fromValidatedResult' => [static fn (array $data): ObjectDefaultCartData => ObjectDefaultCartData::fromValidatedResult($data)->value()];
+        yield 'fromLazy' => [ObjectDefaultCartData::fromLazy(...)];
+    }
+
+    /** @param  \Closure(array<string, mixed>): ObjectDefaultCartData  $hydrate */
+    #[DataProvider('entryPoints')]
+    public function test_each_instance_gets_its_own_object_default(\Closure $hydrate): void
+    {
+        $a = $hydrate(['id' => 'a']);
+        $b = $hydrate(['id' => 'b']);
+
+        $this->assertNotSame($a->items, $b->items);
+        $this->assertNotSame($a->groups[0], $b->groups[0]);
+        $this->assertNotSame($a->address, $b->address);
+        $this->assertNotSame($a->addresses, $b->addresses);
+        $this->assertEquals(new ObjectDefaultCartData('c'), $a->with(id: 'c'));
+        $this->assertSame($a->status, $b->status);
     }
 }
