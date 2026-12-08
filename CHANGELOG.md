@@ -14,6 +14,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   back in that timezone, so a value given with another offset came back
   as a different moment after `from($data->toArray())`. Formats with an
   offset and date-only formats are unchanged.
+- `fromResult()`, `fromValidatedResult()` and `fromLazy()` no longer
+  coerce a union-typed value PHP would convert with loss, such as `1.5`
+  for `int|string`, which `from()` rejects. Their compiled hydrators ran
+  without strict types unless they were read from the metadata cache.
 
 ## [3.0.3] — 2026-12-07
 

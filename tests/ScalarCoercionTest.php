@@ -6,12 +6,14 @@ namespace StdOut\SimpleDataObjects\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use StdOut\SimpleDataObjects\BaseData;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Tests\Fixtures\HybridChargeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ScalarData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ScalarPropertiesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ThrowsTypeErrorData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\UnionNoConstructorData;
 
 class ScalarCoercionTest extends TestCase
 {
@@ -173,4 +175,24 @@ class ScalarCoercionTest extends TestCase
 
         $this->assertSame(1, ThrowsTypeErrorData::$calls);
     }
+
+    /** @return iterable<string, array{class-string<BaseData>, string}> */
+    public static function unionClasses(): iterable
+    {
+        yield 'constructor' => [ScalarData::class, 'union'];
+        yield 'without constructor' => [UnionNoConstructorData::class, 'id'];
+    }
+
+    /** @param  class-string<BaseData>  $class */
+    #[DataProvider('unionClasses')]
+    public function test_every_entry_point_rejects_a_union_value_php_would_coerce(string $class, string $field): void
+    {
+        $this->assertFalse($class::fromResult([$field => 1.5])->ok());
+        $this->assertFalse($class::fromValidatedResult([$field => 1.5])->ok());
+
+        $this->expectException(\TypeError::class);
+
+        $class::fromLazy([$field => 1.5])->{$field};
+    }
 }
+
