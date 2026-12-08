@@ -7,6 +7,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `DateTimeCast` and `DateTimeImmutableCast` now write a value in the
+  cast's timezone (or the default timezone when none is set) when the
+  output format has a time of day but no offset. Such a string is read
+  back in that timezone, so a value given with another offset came back
+  as a different moment after `from($data->toArray())`. Formats with an
+  offset and date-only formats are unchanged.
+
 ## [3.0.3] — 2026-12-07
 
 ### Fixed

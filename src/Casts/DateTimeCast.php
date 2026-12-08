@@ -12,6 +12,7 @@ use DateTimeZone;
 use InvalidArgumentException;
 use StdOut\SimpleDataObjects\Contracts\CastsValue;
 use StdOut\SimpleDataObjects\Contracts\ProvidesJsonSchema;
+use StdOut\SimpleDataObjects\Support\DateTimeOutput;
 use StdOut\SimpleDataObjects\Support\Redactor;
 use StdOut\SimpleDataObjects\Support\ScalarString;
 
@@ -19,12 +20,15 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
 {
     private readonly ?string $timezone;
 
+    private readonly bool $outputInTimezone;
+
     public function __construct(
         private readonly string $outputFormat = DateTimeInterface::ATOM,
         private readonly ?string $inputFormat = null,
         DateTimeZone|string|null $timezone = null,
     ) {
         $this->timezone = $timezone instanceof DateTimeZone ? $timezone->getName() : $timezone;
+        $this->outputInTimezone = DateTimeOutput::readsBackInTimezone($outputFormat);
     }
 
     /** @param  array<string, mixed>  $state */
@@ -77,7 +81,7 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
 
         $dt = $value instanceof DateTimeInterface ? $value : $this->get($value);
 
-        return $dt?->format($this->outputFormat);
+        return $dt === null ? null : DateTimeOutput::format($dt, $this->outputFormat, $this->outputInTimezone, $this->timezone);
     }
 
     /** @return array<string, mixed> */
