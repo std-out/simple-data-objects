@@ -16,8 +16,10 @@ use StdOut\SimpleDataObjects\Casts\DateTimeImmutableCast;
 use StdOut\SimpleDataObjects\Casts\EnumCast;
 use StdOut\SimpleDataObjects\Contracts\CastsValue;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\Level;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StatusCode;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UtcEventData;
 
 class CastsTest extends TestCase
@@ -307,5 +309,18 @@ class CastsTest extends TestCase
 
         $this->assertSame(['at' => '2025-06-15 09:00:00'], $a->toArray());
         $this->assertEquals($a->at, UtcEventData::from($a->toArray())->at);
+    }
+
+    public function test_enum_cast_reads_a_scalar_of_the_other_backing_type(): void
+    {
+        $this->assertSame(Level::High, (new EnumCast(Level::class, Level::Low))->get('2'));
+        $this->assertSame(StatusCode::NotFound, (new EnumCast(StatusCode::class))->get(404));
+    }
+
+    public function test_enum_cast_falls_back_to_default_on_a_value_of_the_other_type(): void
+    {
+        $this->assertSame(Level::Low, (new EnumCast(Level::class, Level::Low))->get('bogus'));
+        $this->assertSame(Status::Inactive, (new EnumCast(Status::class, Status::Inactive))->get(5));
+        $this->assertNull((new EnumCast(Level::class))->get([2]));
     }
 }

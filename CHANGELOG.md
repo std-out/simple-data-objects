@@ -32,6 +32,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   class's code. It read them from the nested class's cache file before
   that file was rebuilt, so after a change to a nested class's
   `#[Rules]` the parent kept validating with the old ones.
+- A backed enum property and `EnumCast` now accept a scalar of the other
+  type when it converts without loss, as a scalar property does: `'2'`
+  from a query string finds the case backed by `2`, and `404` from JSON
+  the case backed by `'404'`. `tryFrom()` threw a `TypeError` for them,
+  so a valid value was rejected, an unknown one was reported with the
+  `TypeError` message instead of `expected a case of …`, and `EnumCast`
+  threw instead of returning its `default`.
 - The metadata cache format changed, so cache files written by an earlier
   version are rebuilt on first use.
 

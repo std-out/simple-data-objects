@@ -106,7 +106,7 @@ Nested DTOs can be nested further — any depth is supported.
 
 ## Enums
 
-`BackedEnum` values are cast from their backing scalar automatically. Pure (non-backed) `UnitEnum` values are matched by **case name**:
+`BackedEnum` values are cast from their backing scalar automatically. A scalar of the other type is converted without loss first, the same way a scalar property reads it: `'2'` finds the case backed by `2`, and `404` the case backed by `'404'`. Pure (non-backed) `UnitEnum` values are matched by **case name**:
 
 ```php
 enum Status: string

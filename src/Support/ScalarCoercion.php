@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Support;
 
+use BackedEnum;
 use InvalidArgumentException;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 
@@ -11,12 +12,15 @@ final class ScalarCoercion
 {
     private const float INT_LIMIT = 9.2233720368547758E18;
 
+    /** @var array<class-string<BackedEnum>, string> */
+    private static array $backingTypes = [];
+
     public static function coerce(#[\SensitiveParameter] mixed $value, string $type, string $field): int|float|string|bool
     {
         $coerced = match ($type) {
             'int' => self::toInt($value),
             'float' => self::toFloat($value),
-            'string' => is_string($value) || is_int($value) || is_float($value) || $value instanceof \Stringable ? (string) $value : null,
+            'string' => self::toString($value),
             default => is_bool($value) ? $value : (is_string($value) || is_int($value) ? filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) : null),
         };
 
@@ -24,6 +28,28 @@ final class ScalarCoercion
             $field,
             new InvalidArgumentException('Cannot convert '.get_debug_type($value)." to {$type} without loss."),
         );
+    }
+
+    /**
+     * The case backed by the value, read like a property of the backing type,
+     * so '2' finds an int case and 5 a string case; null when none matches.
+     *
+     * @template T of BackedEnum
+     *
+     * @param  class-string<T>  $enumClass
+     * @return T|null
+     */
+    public static function toBackedCase(string $enumClass, #[\SensitiveParameter] mixed $value): ?BackedEnum
+    {
+        $type = self::$backingTypes[$enumClass] ??= (string) new \ReflectionEnum($enumClass)->getBackingType();
+        $backing = $type === 'int' ? self::toInt($value) : self::toString($value);
+
+        return $backing === null ? null : $enumClass::tryFrom($backing);
+    }
+
+    private static function toString(#[\SensitiveParameter] mixed $value): ?string
+    {
+        return is_string($value) || is_int($value) || is_float($value) || $value instanceof \Stringable ? (string) $value : null;
     }
 
     private static function toInt(#[\SensitiveParameter] mixed $value): ?int

@@ -6,6 +6,7 @@ namespace StdOut\SimpleDataObjects\Casts;
 
 use BackedEnum;
 use StdOut\SimpleDataObjects\Contracts\CastsValue;
+use StdOut\SimpleDataObjects\Support\ScalarCoercion;
 use UnitEnum;
 
 final class EnumCast implements CastsValue
@@ -32,7 +33,7 @@ final class EnumCast implements CastsValue
         }
 
         if (is_subclass_of($this->enumClass, BackedEnum::class)) {
-            return $this->enumClass::tryFrom($value) ?? $this->default;
+            return ScalarCoercion::toBackedCase($this->enumClass, $value) ?? $this->default;
         }
 
         return $this->default;
