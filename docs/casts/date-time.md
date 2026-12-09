@@ -34,7 +34,7 @@ new DateTimeCast(
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `$outputFormat` | `string` | required | PHP date format string for serialization |
-| `$inputFormat` | `?string` | `null` | PHP date format to parse input; `null` uses `new DateTime(...)` (flexible) |
+| `$inputFormat` | `?string` | `null` | PHP date format to parse input; `null` tries the output format, then `new DateTime(...)` (flexible) |
 | `$timezone` | `DateTimeZone\|string\|null` | `null` | Timezone for parsed values |
 
 ## Examples
@@ -42,11 +42,13 @@ new DateTimeCast(
 ```php
 // Auto-detect input format
 #[Cast(new DateTimeCast('Y-m-d'))]
-// '2025-06-15', '15/06/2025', '2025-06-15T12:00:00Z' all parse correctly
+// '2025-06-15', '2025-06-15T12:00:00Z', 'tomorrow' all parse.
+// PHP reads slashes as month/day: '05/06/2025' is 6 May, '15/06/2025' fails.
 
 // Strict input format
 #[Cast(new DateTimeCast('Y-m-d', inputFormat: 'd/m/Y'))]
-// Only '15/06/2025' is accepted
+// '15/06/2025' is accepted, and so is '2025-06-15', the cast's own output.
+// '31/02/2025' is rejected rather than rolled over to 3 March.
 
 // With timezone
 #[Cast(new DateTimeCast('Y-m-d H:i:s', timezone: 'Europe/Kyiv'))]
@@ -55,6 +57,11 @@ new DateTimeCast(
 ## Null Handling
 
 Returns `null` if the input is `null`. Throws `InvalidArgumentException` if the input is non-null but unparseable.
+
+## Parsing Rules
+
+- The cast always reads its own output: a value in `outputFormat` is accepted, so `from($data->toArray())` works with any `inputFormat`.
+- Parsing by a format is strict. A date that does not exist (`31/02/2025`, `99/99/2025`) is rejected, and fields the format leaves out are zero rather than taken from the clock: `inputFormat: 'Y-m-d'` gives midnight. A format that already contains `!` or `|` is used as given.
 
 ## File Cache Compatibility
 

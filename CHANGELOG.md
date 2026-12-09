@@ -7,6 +7,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `DateTimeCast` and `DateTimeImmutableCast` always read their own output:
+  a value in `outputFormat` is accepted besides `inputFormat`, so
+  `from($data->toArray())` works with `inputFormat: 'd/m/Y'`. Without an
+  `inputFormat` the output format is tried before PHP's free-form parser,
+  so `'d/m/Y'` output is no longer read back as month/day.
+- Parsing by a format is strict: a date that does not exist (`31/02/2025`)
+  is rejected instead of rolled over, and fields the format leaves out
+  are zero instead of taken from the current time. A format that already
+  contains `!` or `|` is used as given.
+- A value the date casts cannot parse now raises `InvalidArgumentException`,
+  as documented, instead of `DateMalformedStringException`. The docs no
+  longer claim that `'15/06/2025'` parses without an `inputFormat`.
+
 ## [3.0.4] — 2026-12-09
 
 ### Fixed

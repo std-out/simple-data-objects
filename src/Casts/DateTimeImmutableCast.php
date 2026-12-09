@@ -54,23 +54,37 @@ final class DateTimeImmutableCast implements CastsValue, ProvidesJsonSchema
         $value = \is_string($value) ? $value : ScalarString::of($value, 'DateTimeImmutableCast');
         $tz = $this->resolveTimezone();
 
-        if ($this->inputFormat !== null) {
-            $dt = DateTimeImmutable::createFromFormat($this->inputFormat, $value, $tz);
+        // The output format is tried too, so the cast always reads what it writes.
+        $dt = $this->inputFormat !== null
+            ? self::parse($this->inputFormat, $value, $tz) ?? self::parse($this->outputFormat, $value, $tz)
+            : self::parse($this->outputFormat, $value, $tz);
 
-            if ($dt === false) {
-                throw new InvalidArgumentException(
-                    'Cannot parse "'.Redactor::forMessage($value)."\" using format \"{$this->inputFormat}\".",
-                );
-            }
-
+        if ($dt !== null) {
             return $dt;
+        }
+
+        if ($this->inputFormat !== null) {
+            throw new InvalidArgumentException(
+                'Cannot parse "'.Redactor::forMessage($value)."\" using format \"{$this->inputFormat}\".",
+            );
         }
 
         try {
             return new DateTimeImmutable($value, $tz);
         } catch (DateMalformedStringException $e) {
-            throw new DateMalformedStringException(Redactor::forMessage($e->getMessage()));
+            throw new InvalidArgumentException(Redactor::forMessage($e->getMessage()));
         }
+    }
+
+    /**
+     * Fields the format leaves out are zeroed rather than taken from the
+     * clock, and a date PHP would roll over (31/02) is rejected.
+     */
+    private static function parse(string $format, string $value, ?DateTimeZone $tz): ?DateTimeImmutable
+    {
+        $dt = DateTimeImmutable::createFromFormat(strpbrk($format, '!|') === false ? '!'.$format : $format, $value, $tz);
+
+        return $dt === false || (DateTimeImmutable::getLastErrors() ?: ['warning_count' => 0])['warning_count'] > 0 ? null : $dt;
     }
 
     public function set(#[\SensitiveParameter] mixed $value): ?string
