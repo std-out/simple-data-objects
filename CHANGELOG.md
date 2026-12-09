@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.6] — 2026-12-09
+
 ### Fixed
 - `fromResult()` on a hybrid class (constructor plus extra public
   properties) reports the extra properties' errors together with the
@@ -950,7 +952,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.6...HEAD
+[3.0.6]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...v3.0.6
 [3.0.5]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...v3.0.5
 [3.0.4]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...v3.0.3
