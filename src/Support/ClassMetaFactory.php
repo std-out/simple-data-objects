@@ -382,11 +382,15 @@ final class ClassMetaFactory
             ? $parameter->allowsNull()
             : ($parameter->getType()?->allowsNull() ?? true);
 
+        $unionScalars = $nestedDataClass !== null || $enumClass !== null ? self::unionScalars($parameter) : [];
+        // Rules see the raw input: a cast or a scalar union member accepts values the declared class or type would not.
+        $typedInput = $castAttrs === [] && $unionScalars === [];
+
         $rules = match (true) {
             $explicitRules !== null && ! $explicitRules->merge => $explicitRules->rules,
             $inferRules && $flattenAttrs !== [] && ! $allowsNull && ! $hasDefault => $explicitRules->rules ?? [],
             $inferRules => [
-                ...RuleInferrer::forParameter($parameter, $allowsNull, $nestedDataClass, $enumClass, $dataCollectionClass, $isOptional),
+                ...RuleInferrer::forParameter($parameter, $allowsNull, $nestedDataClass, $enumClass, $dataCollectionClass, $isOptional, $typedInput),
                 ...$explicitRules->rules ?? [],
             ],
             default => $explicitRules->rules ?? [],
@@ -410,14 +414,14 @@ final class ClassMetaFactory
             pipes: $paramPipes,
             viaConstructor: $viaConstructor,
             whenLoadedRelation: $whenLoadedAttrs !== [] ? $whenLoadedAttrs[0]->newInstance()->relation : null,
-            nestedRules: RuleInferrer::cascade($nestedDataClass, $dataCollectionClass),
+            nestedRules: $typedInput ? RuleInferrer::cascade($nestedDataClass, $dataCollectionClass) : [],
             isOptional: $isOptional,
             hiddenExcept: $hiddenExcept,
             phpType: RuleInferrer::phpTypeName($parameter),
             xmlSource: self::xmlSource($parameter, $phpName, (string) $inputNames[0]),
             isSensitive: $parameter->getAttributes(Sensitive::class) !== [],
             scalarType: self::scalarType($parameter),
-            unionScalars: $nestedDataClass !== null || $enumClass !== null ? self::unionScalars($parameter) : [],
+            unionScalars: $unionScalars,
         );
     }
 

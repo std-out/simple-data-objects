@@ -54,6 +54,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - `fromLazy()`, `fromValidated()` and `fromValidatedResult()` return an
   instance of the class as it is, like `from()`, instead of re-reading it
   through `toArray()`, which dropped hidden fields and used output names.
+- `#[InferRules]` validates a pure enum by case name (`in:Low,High`), as
+  hydration reads it, instead of `Rule::enum()`, which rejects every value
+  of an enum without `tryFrom()`.
+- `#[InferRules]` infers only a presence rule for a `#[Cast]` property and
+  for a data class or enum in a union with a scalar member, since rules
+  validate the raw input: `'a,b'` for a `CommaSeparatedCast` array no
+  longer fails `array`.
+- An input name containing a dot is validated under the literal key that
+  hydration reads, not as a nested path, so valid input is no longer
+  rejected and invalid input no longer passes.
 
 ## [3.0.4] — 2026-12-09
 

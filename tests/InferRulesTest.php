@@ -11,6 +11,7 @@ use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CardPaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredAddressData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\InferredCastData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredCheckoutData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredCollectionData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredEnumData;
@@ -21,9 +22,11 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\InferredMergeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredNestedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredNestedNoRulesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredNullableFlattenData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\InferredPureEnumData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredScalarData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredTreeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredUnionAndUntypedData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\Priority;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 
 class InferRulesTest extends TestCase
@@ -320,5 +323,26 @@ class InferRulesTest extends TestCase
 
         $this->assertSame(['array'], $rules['address']);
         $this->assertSame(['required', 'string'], $rules['street']);
+    }
+
+    public function test_a_pure_enum_is_validated_by_case_name_like_hydration_reads_it(): void
+    {
+        $this->assertSame(['required', 'in:Low,High'], MetadataRegistry::get(InferredPureEnumData::class)->validationRules['priority']);
+        $this->assertSame(Priority::High, InferredPureEnumData::fromValidated(['priority' => 'High'])->priority);
+        $this->assertSame(['priority'], array_keys(InferredPureEnumData::fromValidatedResult(['priority' => 'Urgent'])->errors()));
+    }
+
+    public function test_a_cast_or_scalar_union_gets_only_a_presence_rule(): void
+    {
+        $meta = MetadataRegistry::get(InferredCastData::class);
+
+        $this->assertSame(
+            ['tags' => ['required'], 'meta' => ['nullable'], 'owner' => ['required'], 'status' => ['required']],
+            $meta->validationRules,
+        );
+
+        $data = InferredCastData::fromValidated(['tags' => 'a,b', 'meta' => '{"x":1}', 'owner' => 42, 'status' => 'archived']);
+
+        $this->assertSame([['a', 'b'], ['x' => 1], 42, 'archived'], [$data->tags, $data->meta, $data->owner, $data->status]);
     }
 }

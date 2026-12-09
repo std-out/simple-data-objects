@@ -46,6 +46,7 @@ final class RuleInferrer
         ?string $enumClass,
         ?string $dataCollectionClass,
         bool $isOptional = false,
+        bool $typedInput = true,
     ): array {
         $presence = match (true) {
             $isOptional && $allowsNull => ['sometimes', 'nullable'],
@@ -54,8 +55,15 @@ final class RuleInferrer
             default => ['required'],
         };
 
+        if (! $typedInput) {
+            return $presence;
+        }
+
         if ($enumClass !== null) {
-            return [...$presence, Rule::enum($enumClass)];
+            // Rule::enum() needs tryFrom(), so a pure enum is matched by case name, as hydration does.
+            return [...$presence, is_subclass_of($enumClass, \BackedEnum::class)
+                ? Rule::enum($enumClass)
+                : 'in:'.implode(',', array_map(static fn (\UnitEnum $case): string => $case->name, $enumClass::cases()))];
         }
 
         if ($nestedDataClass !== null || $dataCollectionClass !== null) {
