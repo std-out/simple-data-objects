@@ -106,8 +106,28 @@ final class SchemaGenerator
             $schema = self::applyRules($schema, $param->rules);
         }
 
-        if ($param->allowsNull && isset($schema['type'])) {
-            $schema['type'] = [...(array) $schema['type'], 'null'];
+        return $param->allowsNull ? self::nullable($schema) : $schema;
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    private static function nullable(array $schema): array
+    {
+        if ($schema === []) {
+            return $schema;
+        }
+
+        if (! isset($schema['type'])) {
+            return ['oneOf' => [$schema, ['type' => 'null']]];
+        }
+
+        $schema['type'] = [...(array) $schema['type'], 'null'];
+
+        // A value must satisfy both keywords, so null has to be one of the enum's values too.
+        if (isset($schema['enum'])) {
+            $schema['enum'][] = null;
         }
 
         return $schema;
@@ -206,7 +226,7 @@ final class SchemaGenerator
                 $name === 'email' => [...$schema, 'format' => 'email'],
                 $name === 'url' => [...$schema, 'format' => 'uri'],
                 $name === 'uuid' => [...$schema, 'format' => 'uuid'],
-                $name === 'in' && $arg !== null => [...$schema, 'enum' => explode(',', $arg)],
+                $name === 'in' && $arg !== null => [...$schema, 'enum' => array_map(static fn (string $value): int|float|string => self::typedValue($value, $type), explode(',', $arg))],
                 $name === 'max' && $arg !== null => self::applyBound($schema, $type, 'max', (float) $arg),
                 $name === 'min' && $arg !== null => self::applyBound($schema, $type, 'min', (float) $arg),
                 $name === 'size' && $arg !== null => self::applyBound(self::applyBound($schema, $type, 'max', (float) $arg), $type, 'min', (float) $arg),
@@ -215,6 +235,15 @@ final class SchemaGenerator
         }
 
         return $schema;
+    }
+
+    private static function typedValue(string $value, ?string $type): int|float|string
+    {
+        return match (true) {
+            $type === 'integer' => ScalarCoercion::toInt($value) ?? $value,
+            $type === 'number' => ScalarCoercion::toFloat($value) ?? $value,
+            default => $value,
+        };
     }
 
     /**

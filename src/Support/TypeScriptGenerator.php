@@ -95,12 +95,20 @@ final class TypeScriptGenerator
             $inner = $schema;
             $inner['type'] = array_values(array_filter($type, static fn (string $t): bool => $t !== 'null'))[0] ?? null;
 
+            if (isset($inner['enum'])) {
+                $inner['enum'] = array_values(array_filter($inner['enum'], static fn (mixed $v): bool => $v !== null));
+            }
+
             return self::tsType($inner).' | null';
+        }
+
+        if (isset($schema['oneOf'])) {
+            return implode(' | ', array_map(self::tsType(...), $schema['oneOf']));
         }
 
         if (isset($schema['enum'])) {
             return implode(' | ', array_map(
-                static fn (int|string $v): string => is_string($v) ? "'".addslashes($v)."'" : (string) $v,
+                static fn (int|float|string $v): string => is_string($v) ? "'".addslashes($v)."'" : (string) $v,
                 $schema['enum'],
             ));
         }
@@ -119,6 +127,7 @@ final class TypeScriptGenerator
             'integer', 'number' => 'number',
             'string' => 'string',
             'boolean' => 'boolean',
+            'null' => 'null',
             'array' => 'unknown[]',
             default => 'unknown',
         };

@@ -21,7 +21,7 @@ OrderData::jsonSchema();
 | PHP | Schema |
 |---|---|
 | `string` / `int` / `float` / `bool` / `array` | `string` / `integer` / `number` / `boolean` / `array` |
-| nullable (`?T`) | `type` becomes `[T, 'null']` |
+| nullable (`?T`) | `type` becomes `[T, 'null']`, and `null` joins an `enum`; a nested DTO becomes `oneOf: [{\$ref}, {type: 'null'}]` |
 | enum | `enum: [...]` — case `->value` for backed enums, `->name` for pure enums |
 | nested `BaseData` | `{$ref: '#/$defs/ClassName'}`, expanded once into `$defs` |
 | `#[DataCollection]` | `{type: 'array', items: {$ref: ...}}` |
@@ -69,7 +69,7 @@ JSON Schema keywords; everything else is silently skipped:
 | `email` | `format: email` |
 | `url` | `format: uri` |
 | `uuid` | `format: uuid` |
-| `in:a,b,c` | `enum: [a, b, c]` |
+| `in:a,b,c` | `enum: [a, b, c]`, as numbers on an `int` or `float` field |
 | `max:N` / `min:N` / `size:N` | `maxLength`/`minLength` (string), `maximum`/`minimum` (number), or `maxItems`/`minItems` (array) — picked from the field's own resolved type |
 
 ## TypeScript

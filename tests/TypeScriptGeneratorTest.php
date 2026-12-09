@@ -11,6 +11,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\BankPaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CardPaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ChannelData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ComputedNameData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\NullableSchemaData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalFieldData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PaymentMethodData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PersonData;
@@ -140,5 +141,15 @@ class TypeScriptGeneratorTest extends TestCase
         $ts = TypeScriptGenerator::generate([TaggedData::class]);
 
         $this->assertStringContainsString('tags: unknown[];', $ts);
+    }
+
+    public function test_nullable_nested_enum_and_in_fields_are_typed_like_to_json_writes_them(): void
+    {
+        $output = TypeScriptGenerator::generate([NullableSchemaData::class]);
+
+        $this->assertStringContainsString('  address: AddressData | null;', $output);
+        $this->assertStringContainsString("  status: 'active' | 'inactive' | null;", $output);
+        $this->assertStringContainsString('  level: 1 | 2 | 3;', $output);
+        $this->assertStringContainsString('  ratio: 0.5 | 1.5 | null;', $output);
     }
 }

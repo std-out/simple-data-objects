@@ -73,6 +73,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - `lazyXml()` reads an empty element of a nullable nested DTO, such as
   `<vendor/>`, as `null`, as the docs promise, instead of failing on the
   nested class's required fields.
+- JSON Schema and TypeScript admit `null` for a nullable nested DTO
+  (`oneOf` with `{"type": "null"}`, `AddressData | null`) and for a
+  nullable enum (`null` joins its `enum`), as `toJson()` writes it.
+- An `in:` rule on an `int` or `float` field gives numeric `enum` values
+  and TypeScript literals (`1 | 2 | 3`) instead of strings no value could
+  match.
 
 ## [3.0.4] — 2026-12-09
 
