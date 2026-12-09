@@ -100,11 +100,15 @@ export type PaymentMethodData = CardPaymentData | BankPaymentData;
 
 Reuses the exact same per-field resolution `jsonSchema()` does — the one difference
 is optionality: a JSON Schema's `required` list follows *hydration* semantics (is
-this field required as *input*?), while a TS field's `?:` follows [`Optional`](./optional.md)
-specifically, since that's the only thing ever conditionally missing from
-`toArray()`/`toJson()` *output*. A plain nullable field (no `Optional`) always stays
-a required TS key typed `T | null` — the key itself is never omitted, only its value
-can be `null`.
+this field required as *input*?), while a TS field's `?:` follows what can be missing
+from `toArray()`/`toJson()` *output*: an [`Optional`](./optional.md) field, an
+[`#[IgnoreIfNull]`](../attributes/ignore-if-null.md) field (typed without `| null`,
+since `null` is never written), and the fields of a nullable `#[Flatten]` property.
+Any other nullable field always stays a required TS key typed `T | null` — the key
+itself is never omitted, only its value can be `null`.
+
+A key that is not a valid identifier, such as `first-name` from `#[MapOutputName]` or
+`#[TransformKeys]`, is written quoted: `'first-name': string;`.
 
 Computed fields (`#[Computed]`) have no captured return type, so they're typed
 `unknown` — a documented limitation, not a guess.

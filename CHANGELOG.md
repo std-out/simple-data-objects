@@ -79,6 +79,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - An `in:` rule on an `int` or `float` field gives numeric `enum` values
   and TypeScript literals (`1 | 2 | 3`) instead of strings no value could
   match.
+- TypeScript quotes a key that is not an identifier, such as `first-name`
+  or `2fa`, instead of writing a `.d.ts` that does not parse.
+- TypeScript marks an `#[IgnoreIfNull]` field, and the fields of a nullable
+  `#[Flatten]` property, as optional keys, since `toJson()` leaves them
+  out; an `#[IgnoreIfNull]` field is typed without `| null`.
 
 ## [3.0.4] — 2026-12-09
 
