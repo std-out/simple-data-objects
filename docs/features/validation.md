@@ -43,6 +43,10 @@ class RegisterData extends BaseData
 }
 ```
 
+## Input Names with a Dot
+
+An input name containing a dot, such as `#[MapInputName('contact.email')]`, is a literal key: hydration reads `$data['contact.email']`, not `$data['contact']['email']`, and its rules are registered with the dot escaped so Laravel validates that same key. Errors are reported under `contact.email`.
+
 ## Nested Data Classes
 
 The rules of a nested data class, and of the item class of a [`#[DataCollection]`](../attributes/data-collection.md), apply when the parent is validated, under a dot-prefixed key. The parent needs no `#[InferRules]` for this:
