@@ -298,4 +298,17 @@ class AttributesTest extends TestCase
 
         KeyTransformer::apply('firstName', 'nonsense_strategy');
     }
+
+    public function test_the_short_strategy_names_from_the_docs_are_accepted(): void
+    {
+        $this->assertSame(
+            ['first_name', 'firstName', 'FirstName', 'first-name'],
+            [
+                KeyTransformer::apply('firstName', 'snake'),
+                KeyTransformer::apply('first_name', 'camel'),
+                KeyTransformer::apply('first_name', 'studly'),
+                KeyTransformer::apply('firstName', 'kebab'),
+            ],
+        );
+    }
 }
