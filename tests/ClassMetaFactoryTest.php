@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Optional;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ComputedKeyCollisionData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ConflictCollectionCastData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ConflictCollectionFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ConflictFlattenCastData;
@@ -20,6 +22,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\NoConstructorData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NoConstructorFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NoConstructorNestedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalUnionOrderData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\OutputNameCollisionData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UnionTypeData;
 
@@ -244,5 +247,22 @@ class ClassMetaFactoryTest extends TestCase
             ['id' => '1', 'status' => 'new', 'note' => null, 'extraId' => 'e1', 'extra_label' => 'Label'],
             $data->toArray(),
         );
+    }
+
+    /** @return iterable<string, array{class-string, string}> */
+    public static function outputKeyCollisions(): iterable
+    {
+        yield 'computed key equals a property' => [ComputedKeyCollisionData::class, 'output key \'name\' is written by both $name and upper()'];
+        yield 'mapped output name equals another property' => [OutputNameCollisionData::class, 'output key \'b\' is written by both $a and $b'];
+    }
+
+    /** @param  class-string  $class */
+    #[DataProvider('outputKeyCollisions')]
+    public function test_two_values_written_under_one_output_key_are_rejected(string $class, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        MetadataRegistry::get($class);
     }
 }

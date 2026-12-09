@@ -87,6 +87,7 @@ final class ClassMetaFactory
 
             self::assertNoFlattenWithRejectUnknownKeys($class, $params, $rejectUnknownKeys);
             self::assertSensitiveFieldsProtected($reflection, $params);
+            self::assertDistinctOutputKeys($class, $params, $computed);
 
             return new ClassMeta(
                 $params,
@@ -121,6 +122,7 @@ final class ClassMetaFactory
 
         self::assertNoFlattenWithRejectUnknownKeys($class, $allParams, $rejectUnknownKeys);
         self::assertSensitiveFieldsProtected($reflection, $allParams);
+        self::assertDistinctOutputKeys($class, $allParams, $computed);
 
         return new ClassMeta(
             $allParams,
@@ -183,6 +185,34 @@ final class ClassMetaFactory
         }
 
         return $computed;
+    }
+
+    /**
+     * Two values written under one key overwrite each other in toArray(), so
+     * from(toArray()) would come back with different data.
+     *
+     * @param  list<ParameterMeta>  $params
+     * @param  array<string, string>  $computed  method name => output key
+     */
+    private static function assertDistinctOutputKeys(string $class, array $params, array $computed): void
+    {
+        $owners = [];
+
+        foreach ($params as $param) {
+            if (! $param->flatten) {
+                $owners[$param->outputName][] = "\${$param->phpName}";
+            }
+        }
+
+        foreach ($computed as $method => $key) {
+            $owners[$key][] = "{$method}()";
+        }
+
+        foreach ($owners as $key => $names) {
+            if (count($names) > 1) {
+                throw new \InvalidArgumentException("{$class}: output key '{$key}' is written by both ".implode(' and ', $names).'.');
+            }
+        }
     }
 
     /** @param list<ParameterMeta> $params */
