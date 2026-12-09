@@ -542,4 +542,18 @@ class FromResultTest extends TestCase
 
         $this->assertSame(['members' => "Invalid value for field 'members': A data collection expects an array, got {$type}."], $errors);
     }
+
+    public function test_a_hybrid_class_reports_constructor_and_extra_property_errors_together(): void
+    {
+        $this->assertSame(['id', 'extraId', 'extra_label'], array_keys(HybridData::fromResult([])->errors()));
+
+        $data = HybridData::fromResult(['id' => 'a', 'extraId' => 'e', 'extra_label' => 'l', 'note' => 'n'])->value();
+
+        $this->assertSame(['a', 'e', 'l', 'n'], [$data->id, $data->extraId, $data->extraLabel, $data->note]);
+    }
+
+    public function test_a_failed_class_pipe_skips_the_extra_properties_of_a_hybrid_class(): void
+    {
+        $this->assertSame(['$pipeline'], array_keys(ThrowingPipeHybridData::fromResult(['id' => 'x'])->errors()));
+    }
 }

@@ -38,9 +38,11 @@ final class KeyMaterial
             return $key;
         }
 
-        $decoded = base64_decode(strtr($key, '-_', '+/'), true);
+        $encoded = rtrim(strtr($key, '-_', '+/'), '=');
+        $decoded = base64_decode($encoded, true);
 
-        return $decoded !== false && strlen($decoded) === self::BYTES ? $decoded : null;
+        // A real encoding of 32 bytes leaves the last character's spare bits zero; a passphrase rarely does.
+        return $decoded !== false && strlen($decoded) === self::BYTES && rtrim(base64_encode($decoded), '=') === $encoded ? $decoded : null;
     }
 
     private static function fromEnvironment(string $env): string

@@ -7,6 +7,22 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.6] — 2026-12-09
+
+### Fixed
+- `fromResult()` on a hybrid class (constructor plus extra public
+  properties) reports the extra properties' errors together with the
+  constructor's, as it does for a class without a constructor, instead of
+  dropping them when a constructor field failed.
+- `EncryptedCast`, `BlindIndex` and keyrings accept a base64 key only when
+  it is the exact encoding of 32 bytes, which rejects most printable
+  passphrases of 43–44 base64 characters, such as
+  `CorrectHorseBatteryStapleIsMyDatabaseKey123`, that used to pass as
+  random keys. Keys made with `random_bytes()` are unaffected.
+- `lazyXml()` drops a DTD entity reference from an attribute value, as it
+  already did from element text, instead of letting libxml expand an
+  internal entity's content into the DTO.
+
 ## [3.0.5] — 2026-12-09
 
 ### Fixed
@@ -936,7 +952,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.6...HEAD
+[3.0.6]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...v3.0.6
 [3.0.5]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...v3.0.5
 [3.0.4]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...v3.0.3

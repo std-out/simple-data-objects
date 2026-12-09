@@ -572,22 +572,29 @@ final class HydratorCompiler
         [$pipelineBlock, $guardedFieldBody, $argList] = self::buildCollectingParts($class, $meta);
 
         if ($meta->hasExtraProperties) {
-            $extraFields = self::buildCollectingPropertyAssignments($class, $meta, includePipesPrelude: false);
+            // The extra properties are read before construction too, so their errors are reported with the constructor's.
+            $extraFields = self::buildCollectingPropertyAssignments($class, $meta, includePipesPrelude: false, intoArray: true);
+
+            if ($meta->pipes !== []) {
+                $extraFields = "    if (\$pipelineOk) {\n{$extraFields}    }\n";
+            }
 
             return <<<PHP
             static function (#[\\SensitiveParameter] array \$d) use (\$p, \$pipes): {$resultClass} {
                 \$errors = [];
-            {$unknownCheck}{$pipelineBlock}{$guardedFieldBody}    \$o = null;
-                if (\$errors === []) {
-                    try {
-                        \$o = new \\{$class}({$argList});
-                    } catch (\\Throwable \$e) {
-                        \$errors['\$construct'] = \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e);
-                    }
+                \$x = [];
+            {$unknownCheck}{$pipelineBlock}{$guardedFieldBody}{$extraFields}    if (\$errors !== []) {
+                    return {$resultClass}::failure(\$errors);
                 }
-                if (\$o !== null) {
-            {$extraFields}    }
-                return \$errors === [] ? {$resultClass}::success(\$o) : {$resultClass}::failure(\$errors);
+                try {
+                    \$o = new \\{$class}({$argList});
+                } catch (\\Throwable \$e) {
+                    return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
+                }
+                foreach (\$x as \$name => \$value) {
+                    \$o->{\$name} = \$value;
+                }
+                return {$resultClass}::success(\$o);
             }
             PHP;
         }
@@ -669,7 +676,7 @@ final class HydratorCompiler
     }
 
     /** Collecting equivalent of buildPropertyAssignments(): assigns onto $o, recording failures into $errors instead of throwing. */
-    private static function buildCollectingPropertyAssignments(string $class, ClassMeta $meta, bool $includePipesPrelude = true): string
+    private static function buildCollectingPropertyAssignments(string $class, ClassMeta $meta, bool $includePipesPrelude = true, bool $intoArray = false): string
     {
         $pipelineBlock = $includePipesPrelude ? self::buildCollectingPipelinePrelude($class, $meta) : '';
         $hasGate = $includePipesPrelude && $meta->pipes !== [];
@@ -681,7 +688,7 @@ final class HydratorCompiler
                 continue;
             }
 
-            $target = "\$o->{$param->phpName}";
+            $target = $intoArray ? '$x['.var_export($param->phpName, true).']' : "\$o->{$param->phpName}";
             $fieldBody .= self::buildCollectingField($i, $param, $class, $target);
         }
 

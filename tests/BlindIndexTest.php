@@ -82,4 +82,23 @@ class BlindIndexTest extends TestCase
         $this->expectException(LogicException::class);
         serialize($index);
     }
+
+    public function test_a_passphrase_that_only_looks_like_base64_is_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Blind index key must be 32 random bytes');
+
+        new BlindIndex('CorrectHorseBatteryStapleIsMyDatabaseKey123');
+    }
+
+    public function test_every_encoding_of_random_bytes_is_accepted(): void
+    {
+        for ($i = 0; $i < 200; $i++) {
+            $bytes = random_bytes(32);
+
+            foreach ([$bytes, base64_encode($bytes), rtrim(base64_encode($bytes), '='), sodium_bin2base64($bytes, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING), sodium_bin2base64($bytes, SODIUM_BASE64_VARIANT_URLSAFE)] as $key) {
+                $this->assertInstanceOf(BlindIndex::class, new BlindIndex($key));
+            }
+        }
+    }
 }
