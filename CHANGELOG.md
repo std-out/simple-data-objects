@@ -7,6 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `fromResult()` on a hybrid class (constructor plus extra public
+  properties) reports the extra properties' errors together with the
+  constructor's, as it does for a class without a constructor, instead of
+  dropping them when a constructor field failed.
+
 ## [3.0.5] — 2026-12-09
 
 ### Fixed
