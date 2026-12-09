@@ -151,6 +151,7 @@ final class DataClassGenerator
         $required = [];
         $optional = [];
         $renamed = [];
+        $keys = [];
         $taken = [];
 
         foreach ($object->fields as $key => $type) {
@@ -177,8 +178,12 @@ final class DataClassGenerator
                     $attributes[] = $mapping;
                     $uses[self::ATTRIBUTES.strtok($mapping, '(')] = true;
                 }
-            } elseif ($raw !== $property) {
-                $renamed[$property] = $raw;
+            } else {
+                $keys[$property] = $raw;
+
+                if ($raw !== $property) {
+                    $renamed[$property] = $raw;
+                }
             }
 
             $absent = $object->presence[$key] < $object->seen && ! ($this->xml && $type->list);
@@ -209,7 +214,8 @@ final class DataClassGenerator
         }
 
         $classAttributes = [];
-        $snake = $renamed !== [] && array_all($renamed, static fn (string $raw, string $property): bool => KeyTransformer::apply($property, TransformKeys::SNAKE_CASE) === $raw);
+        // The transform applies to every property, so each key must be its property's snake_case form.
+        $snake = $renamed !== [] && array_all($keys, static fn (string $raw, string $property): bool => KeyTransformer::apply($property, TransformKeys::SNAKE_CASE) === $raw);
 
         if ($snake) {
             $classAttributes[] = '#[TransformKeys(TransformKeys::SNAKE_CASE)]';
@@ -254,13 +260,13 @@ final class DataClassGenerator
         if ($type->object !== null) {
             return $type->object->fields === []
                 ? ['array', $type->nullable]
-                : [$this->classFor($type->object, Str::studly($raw).'Data', $parent), $type->nullable];
+                : [$this->classFor($type->object, Str::studly(self::propertyName($raw)).'Data', $parent), $type->nullable];
         }
 
         $items = $type->items;
 
         if ($type->list && $items !== null && $items->object !== null && $items->object->fields !== [] && $items->scalars === [] && ! $items->list) {
-            $class = $this->classFor($items->object, Str::studly(Str::singular($raw)).'Data', $parent);
+            $class = $this->classFor($items->object, Str::studly(Str::singular(self::propertyName($raw))).'Data', $parent);
             $attributes[] = "DataCollection({$class}::class)";
             $uses[self::ATTRIBUTES.'DataCollection'] = true;
             $uses['StdOut\\SimpleDataObjects\\TypedDataCollection'] = true;

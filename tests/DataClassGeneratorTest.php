@@ -422,4 +422,33 @@ class DataClassGeneratorTest extends TestCase
 
         $this->assertSame('r/i', SampleReader::fromXml($this->xmlFile('<r><i a="1"/><i a="2"/></r>'))[1]);
     }
+
+    public function test_nested_classes_named_after_awkward_keys_are_valid_php(): void
+    {
+        $ns = $this->namespace();
+        $sample = '{"id": 1, "2fa": {"enabled": true}, "@meta": {"v": 1}, "g:prices": [{"amount": 10}]}';
+        $classes = $this->fromJson($sample, 'AccountData', namespace: $ns);
+
+        $this->assertSame(['Field2faData', 'MetaData', 'GPriceData', 'AccountData'], array_keys($classes));
+
+        $this->load($classes);
+        $account = ("{$ns}\\AccountData")::from(json_decode($sample, true));
+
+        $this->assertTrue($account->field2fa->enabled);
+        $this->assertSame(10, $account->gPrices->first()->amount);
+    }
+
+    public function test_transform_keys_is_used_only_when_every_key_is_its_property_in_snake_case(): void
+    {
+        $ns = $this->namespace();
+        $sample = '{"order_number": "A1", "fooBar": 5}';
+        $classes = $this->fromJson($sample, 'MixData', namespace: $ns);
+
+        $this->assertStringNotContainsString('TransformKeys', $classes['MixData']);
+        $this->assertStringContainsString("#[MapPropertyName('order_number')]\n        public readonly string \$orderNumber,", $classes['MixData']);
+
+        $this->load($classes);
+
+        $this->assertSame(json_decode($sample, true), ("{$ns}\\MixData")::from(json_decode($sample, true))->toArray());
+    }
 }

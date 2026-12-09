@@ -84,6 +84,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - TypeScript marks an `#[IgnoreIfNull]` field, and the fields of a nullable
   `#[Flatten]` property, as optional keys, since `toJson()` leaves them
   out; an `#[IgnoreIfNull]` field is typed without `| null`.
+- The class generator names a nested class after its sanitized property,
+  so keys such as `2fa`, `@meta` or the XML element `g:price` give
+  `Field2faData`, `MetaData` and `GPriceData` instead of PHP that does not
+  compile.
+- The class generator adds `#[TransformKeys(TransformKeys::SNAKE_CASE)]`
+  only when every key is its property's snake_case form, so a sample with
+  a `fooBar` key next to `order_number` generates a class that reads it.
 
 ## [3.0.4] — 2026-12-09
 
