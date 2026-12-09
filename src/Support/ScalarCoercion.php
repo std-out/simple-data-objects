@@ -62,7 +62,7 @@ final class ScalarCoercion
         };
     }
 
-    private static function toFloat(#[\SensitiveParameter] mixed $value): int|float|null
+    public static function toFloat(#[\SensitiveParameter] mixed $value): int|float|null
     {
         return match (true) {
             is_int($value), is_float($value) => $value,

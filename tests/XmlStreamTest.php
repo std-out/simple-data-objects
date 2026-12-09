@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Tests;
 
 use Illuminate\Support\LazyCollection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\XmlStream;
@@ -19,6 +20,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlCircleData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlExtrasData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\XmlItemData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlOfferData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlPriceData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlPriority;
@@ -340,5 +342,58 @@ final class XmlStreamTest extends TestCase
     private function write(string $xml): void
     {
         file_put_contents($this->file, $xml);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function valuesThatDoNotConvertWithoutLoss(): iterable
+    {
+        yield 'int with trailing letters' => ['<item id="12abc"/>', 'id'];
+        yield 'unknown bool word' => ['<item id="1" active="maybe"/>', 'active'];
+        yield 'decimal comma' => ['<item id="1"><price>1,5</price></item>', 'price'];
+        yield 'blank int' => ['<item id="1"><stock> </stock></item>', 'stock'];
+    }
+
+    #[DataProvider('valuesThatDoNotConvertWithoutLoss')]
+    public function test_a_value_that_does_not_convert_without_loss_is_rejected_like_from(string $item, string $field): void
+    {
+        $this->write("<items>{$item}</items>");
+
+        $this->expectException(DataHydrationException::class);
+        $this->expectExceptionMessage("Invalid value for field '{$field}'");
+
+        XmlItemData::lazyXml($this->file, 'items/item')->first()->id;
+    }
+
+    public function test_scalars_convert_by_the_same_rules_as_from(): void
+    {
+        $this->write('<items><item id="12" active="yes"><price>1.5</price><stock>3</stock></item></items>');
+
+        $item = XmlItemData::lazyXml($this->file, 'items/item')->first();
+
+        $this->assertSame([12, true, 1.5, 3], [$item->id, $item->active, $item->price, $item->stock]);
+    }
+
+    public function test_an_empty_element_of_a_nullable_nested_class_is_null(): void
+    {
+        $this->write('<items><item id="1"><vendor/></item><item id="2"><vendor></vendor></item><item id="3"><vendor code="BSH"/></item></items>');
+
+        $vendors = XmlItemData::lazyXml($this->file, 'items/item')->map(fn (XmlItemData $item): ?string => $item->vendor?->code)->all();
+
+        $this->assertSame([null, null, 'BSH'], $vendors);
+    }
+
+    public function test_an_xml_error_left_by_the_consumer_does_not_stop_the_stream(): void
+    {
+        $this->write('<items><item id="1"/><item id="2"/><item id="3"/></items>');
+        $ids = [];
+
+        foreach (XmlItemData::lazyXml($this->file, 'items/item') as $item) {
+            $ids[] = $item->id;
+            $previous = libxml_use_internal_errors(true);
+            simplexml_load_string('<broken>');
+            libxml_use_internal_errors($previous);
+        }
+
+        $this->assertSame([1, 2, 3], $ids);
     }
 }

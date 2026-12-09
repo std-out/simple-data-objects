@@ -117,8 +117,9 @@ class VendorData extends BaseData
 
 ## Mapping rules
 
-- **Scalars.** XML has only strings, so `int`, `float` and `bool` properties (and int-backed enums) are converted from the declared type — no `#[Cast]` needed. `bool` is true for `true` and `1`. A property with a `#[Cast]` receives the raw string.
-- **Empty elements.** `<stock/>` or an empty attribute resolves to `null` when the property is nullable.
+- **Scalars.** XML has only strings, so `int`, `float` and `bool` properties (and int-backed enums) are converted from the declared type — no `#[Cast]` needed — by the same lossless rules as `from()`: `12abc`, `1,5` or `maybe` raise `DataHydrationException` rather than becoming `12`, `1.0` or `false`, and `bool` accepts `true`/`false`, `1`/`0`, `yes`/`no` and `on`/`off`. A property with a `#[Cast]` receives the raw string.
+- **Empty elements.** `<stock/>` or an empty attribute resolves to `null` when the property is nullable. So does an element of a nullable nested DTO that holds none of its fields, such as `<vendor/>` or `<vendor></vendor>`.
+- **Errors are this reader's own.** Parsing other XML while iterating, and leaving a libxml error behind, does not stop the stream.
 - **Repeated elements.** An `array` property collects the text of every matching element; a `#[DataCollection]` property hydrates every matching element. When there are none, a required list is empty rather than a missing-field error.
 - **Nested DTOs** read a child element with their own mapping, recursively. A wrapper element such as `<delivery>` above is a DTO of its own holding the collection. `#[Flatten]` reads the nested DTO's fields from the parent element.
 - **`#[Discriminator]`** works as usual. The field is read from a child element; to read it from an XML attribute, declare it as an `#[XmlAttribute]` property on the target classes.

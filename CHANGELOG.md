@@ -64,6 +64,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - An input name containing a dot is validated under the literal key that
   hydration reads, not as a nested path, so valid input is no longer
   rejected and invalid input no longer passes.
+- `lazyXml()` converts scalars by the same lossless rules as `from()`:
+  `12abc`, `1,5`, `maybe` or a blank `?int` raise `DataHydrationException`
+  instead of becoming `12`, `1.0`, `false` or `0`, and `bool` accepts
+  `yes`/`no` and `on`/`off`.
+- `lazyXml()` no longer stops with another document's error when the loop
+  body parses broken XML and leaves a libxml error behind.
+- `lazyXml()` reads an empty element of a nullable nested DTO, such as
+  `<vendor/>`, as `null`, as the docs promise, instead of failing on the
+  nested class's required fields.
 
 ## [3.0.4] — 2026-12-09
 
