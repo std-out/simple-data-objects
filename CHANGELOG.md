@@ -7,6 +7,93 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.5] — 2026-12-09
+
+### Fixed
+- `DateTimeCast` and `DateTimeImmutableCast` always read their own output:
+  a value in `outputFormat` is accepted besides `inputFormat`, so
+  `from($data->toArray())` works with `inputFormat: 'd/m/Y'`. Without an
+  `inputFormat` the output format is tried before PHP's free-form parser,
+  so `'d/m/Y'` output is no longer read back as month/day.
+- Parsing by a format is strict: a date that does not exist (`31/02/2025`)
+  is rejected instead of rolled over, and fields the format leaves out
+  are zero instead of taken from the current time. A format that already
+  contains `!` or `|` is used as given.
+- A value the date casts cannot parse now raises `InvalidArgumentException`,
+  as documented, instead of `DateMalformedStringException`. The docs no
+  longer claim that `'15/06/2025'` parses without an `inputFormat`.
+- `IntegerCast`, `FloatCast` and `BooleanCast` reject what they cannot
+  convert without loss, like a property without a cast: `'abc'`, an
+  overflowing number, `12.9` for `IntegerCast`, `'1,5'` for `FloatCast`,
+  and `'maybe'`, `2` or `-1` for `BooleanCast` raise
+  `InvalidArgumentException` instead of becoming `0`, `PHP_INT_MAX` or
+  `false`.
+- `EnumCast` reads a pure enum back by case name, the way `set()` writes
+  it, so `from($data->toArray())` keeps the value instead of turning it
+  into `null` or the default.
+- `UuidCast` rejects a value with a trailing newline, which its pattern
+  let through into the property and the output.
+- `#[TransformKeys('snake')]`, `'camel'`, `'studly'` and `'kebab'`, as the
+  docs show them, are accepted next to the `TransformKeys::*_CASE`
+  constants instead of throwing "Unknown key transform strategy".
+- A class whose output keys collide (a `#[Computed]` key or a
+  `#[MapOutputName]` equal to another property's key) is rejected when its
+  metadata is built, instead of one value silently overwriting the other.
+- A nullable or defaulted `#[Flatten]` property round-trips when it is
+  absent: `null` writes no key, and input holding none of the nested keys
+  gives `null` or the default instead of a missing-field error.
+- `fromResult()` and `fromValidatedResult()` run the `#[Pipe]` of a
+  `#[Flatten]` property, as `from()` and `fromLazy()` do.
+- `fromResult()` rejects a non-iterable `#[DataCollection]` value under the
+  field's key, as `from()` does, instead of casting a string or object to
+  an array or reporting a scalar under `items.0.$input`.
+- A union of a data class or enum with scalar members (`UserData|int`,
+  `Status|string`) keeps a value a scalar member accepts, as the
+  constructor does, instead of failing to hydrate it into the class.
+- `with(field: Optional::missing())`, and an explicit `Optional::missing()`
+  in the input, work for nested, enum and collection fields instead of
+  trying to hydrate the sentinel.
+- `fromLazy()`, `fromValidated()` and `fromValidatedResult()` return an
+  instance of the class as it is, like `from()`, instead of re-reading it
+  through `toArray()`, which dropped hidden fields and used output names.
+- `#[InferRules]` validates a pure enum by case name (`in:Low,High`), as
+  hydration reads it, instead of `Rule::enum()`, which rejects every value
+  of an enum without `tryFrom()`.
+- `#[InferRules]` infers only a presence rule for a `#[Cast]` property and
+  for a data class or enum in a union with a scalar member, since rules
+  validate the raw input: `'a,b'` for a `CommaSeparatedCast` array no
+  longer fails `array`.
+- An input name containing a dot is validated under the literal key that
+  hydration reads, not as a nested path, so valid input is no longer
+  rejected and invalid input no longer passes.
+- `lazyXml()` converts scalars by the same lossless rules as `from()`:
+  `12abc`, `1,5`, `maybe` or a blank `?int` raise `DataHydrationException`
+  instead of becoming `12`, `1.0`, `false` or `0`, and `bool` accepts
+  `yes`/`no` and `on`/`off`.
+- `lazyXml()` no longer stops with another document's error when the loop
+  body parses broken XML and leaves a libxml error behind.
+- `lazyXml()` reads an empty element of a nullable nested DTO, such as
+  `<vendor/>`, as `null`, as the docs promise, instead of failing on the
+  nested class's required fields.
+- JSON Schema and TypeScript admit `null` for a nullable nested DTO
+  (`oneOf` with `{"type": "null"}`, `AddressData | null`) and for a
+  nullable enum (`null` joins its `enum`), as `toJson()` writes it.
+- An `in:` rule on an `int` or `float` field gives numeric `enum` values
+  and TypeScript literals (`1 | 2 | 3`) instead of strings no value could
+  match.
+- TypeScript quotes a key that is not an identifier, such as `first-name`
+  or `2fa`, instead of writing a `.d.ts` that does not parse.
+- TypeScript marks an `#[IgnoreIfNull]` field, and the fields of a nullable
+  `#[Flatten]` property, as optional keys, since `toJson()` leaves them
+  out; an `#[IgnoreIfNull]` field is typed without `| null`.
+- The class generator names a nested class after its sanitized property,
+  so keys such as `2fa`, `@meta` or the XML element `g:price` give
+  `Field2faData`, `MetaData` and `GPriceData` instead of PHP that does not
+  compile.
+- The class generator adds `#[TransformKeys(TransformKeys::SNAKE_CASE)]`
+  only when every key is its property's snake_case form, so a sample with
+  a `fooBar` key next to `order_number` generates a class that reads it.
+
 ## [3.0.4] — 2026-12-09
 
 ### Fixed
@@ -849,7 +936,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...HEAD
+[3.0.5]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...v3.0.5
 [3.0.4]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/std-out/simple-data-objects/compare/v3.0.1...v3.0.2

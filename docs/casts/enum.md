@@ -64,3 +64,15 @@ new EnumCast(
 $user = UserData::from(['status' => 'active']);
 $user->toArray()['status']; // 'active'
 ```
+
+## Pure Enums
+
+A pure (non-backed) enum has no backing value: `set()` writes the case name, and `get()` reads a case by its name, so `from($data->toArray())` round-trips.
+
+```php
+enum Size { case Small; case Large; }
+
+#[Cast(new EnumCast(Size::class))]
+public readonly ?Size $size,
+// 'Large' → Size::Large, any other value → null (or the default)
+```

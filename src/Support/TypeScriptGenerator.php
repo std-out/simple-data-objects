@@ -36,11 +36,11 @@ final class TypeScriptGenerator
         $lines = [];
 
         foreach (self::fields($meta, $defs) as $name => [$schema, $optional]) {
-            $lines[] = "  {$name}".($optional ? '?' : '').': '.self::tsType($schema).';';
+            $lines[] = '  '.self::propertyKey((string) $name).($optional ? '?' : '').': '.self::tsType($schema).';';
         }
 
         foreach ($meta->computed as $key) {
-            $lines[] = "  {$key}: unknown;";
+            $lines[] = '  '.self::propertyKey($key).': unknown;';
         }
 
         $body = implode("\n", $lines);
@@ -52,7 +52,7 @@ final class TypeScriptGenerator
      * @param  array<string, array<string, mixed>>  $defs
      * @return array<string, array{0: array<string, mixed>, 1: bool}> output name => [schema, isOptional]
      */
-    private static function fields(ClassMeta $meta, array &$defs): array
+    private static function fields(ClassMeta $meta, array &$defs, bool $absentWhenNull = false): array
     {
         $fields = [];
 
@@ -61,16 +61,53 @@ final class TypeScriptGenerator
                 continue;
             }
 
+            // A null flattened value writes none of its fields.
             if ($param->flatten) {
-                $fields = [...$fields, ...self::fields(MetadataRegistry::get($param->nestedDataClass), $defs)];
+                $fields = [...$fields, ...self::fields(MetadataRegistry::get($param->nestedDataClass), $defs, $absentWhenNull || $param->allowsNull)];
 
                 continue;
             }
 
-            $fields[$param->outputName] = [SchemaGenerator::fieldSchema($param, $defs), $param->isOptional];
+            $schema = SchemaGenerator::fieldSchema($param, $defs);
+
+            // #[IgnoreIfNull] drops the key instead of writing null.
+            $fields[$param->outputName] = $param->ignoreIfNull
+                ? [self::withoutNull($schema), true]
+                : [$schema, $param->isOptional || $absentWhenNull];
         }
 
         return $fields;
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    private static function withoutNull(array $schema): array
+    {
+        if (isset($schema['oneOf'])) {
+            $members = array_values(array_filter($schema['oneOf'], static fn (array $member): bool => $member !== ['type' => 'null']));
+
+            return count($members) === 1 ? $members[0] : ['oneOf' => $members];
+        }
+
+        if (is_array($schema['type'] ?? null)) {
+            $types = array_values(array_filter($schema['type'], static fn (string $type): bool => $type !== 'null'));
+            $schema['type'] = count($types) === 1 ? $types[0] : $types;
+        }
+
+        if (isset($schema['enum'])) {
+            $schema['enum'] = array_values(array_filter($schema['enum'], static fn (mixed $value): bool => $value !== null));
+        }
+
+        return $schema;
+    }
+
+    private static function propertyKey(string $name): string
+    {
+        return preg_match('/^[A-Za-z_$][A-Za-z0-9_$]*$/D', $name) === 1
+            ? $name
+            : "'".addcslashes($name, "'\\")."'";
     }
 
     private static function typeAlias(string $class, ClassMeta $meta): string
@@ -95,12 +132,20 @@ final class TypeScriptGenerator
             $inner = $schema;
             $inner['type'] = array_values(array_filter($type, static fn (string $t): bool => $t !== 'null'))[0] ?? null;
 
+            if (isset($inner['enum'])) {
+                $inner['enum'] = array_values(array_filter($inner['enum'], static fn (mixed $v): bool => $v !== null));
+            }
+
             return self::tsType($inner).' | null';
+        }
+
+        if (isset($schema['oneOf'])) {
+            return implode(' | ', array_map(self::tsType(...), $schema['oneOf']));
         }
 
         if (isset($schema['enum'])) {
             return implode(' | ', array_map(
-                static fn (int|string $v): string => is_string($v) ? "'".addslashes($v)."'" : (string) $v,
+                static fn (int|float|string $v): string => is_string($v) ? "'".addslashes($v)."'" : (string) $v,
                 $schema['enum'],
             ));
         }
@@ -119,6 +164,7 @@ final class TypeScriptGenerator
             'integer', 'number' => 'number',
             'string' => 'string',
             'boolean' => 'boolean',
+            'null' => 'null',
             'array' => 'unknown[]',
             default => 'unknown',
         };

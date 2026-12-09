@@ -25,6 +25,9 @@ final class XmlStream
 
     private const int COLLECTION = 4;
 
+    /** A nested class read as null when its element holds none of the class's fields. */
+    private const int NULLABLE_NESTED = 5;
+
     private const int STRING = 0;
 
     private const int INT = 1;
@@ -85,6 +88,8 @@ final class XmlStream
 
                         yield $row;
 
+                        // The consumer may have parsed other XML meanwhile: only this reader's errors count.
+                        libxml_clear_errors();
                         $more = $xml->next();
 
                         continue;
@@ -154,10 +159,14 @@ final class XmlStream
                 if ($node !== null) {
                     [$kind, $key, $spec] = $node;
 
-                    if ($kind === self::NESTED) {
+                    if ($kind === self::NESTED || $kind === self::NULLABLE_NESTED) {
                         $class = self::$shapes[$spec] ?? self::shape($spec);
                         $row[$key] = $class[3];
                         self::fill($xml, $class, $row[$key]);
+
+                        if ($kind === self::NULLABLE_NESTED && $row[$key] === $class[3]) {
+                            $row[$key] = null;
+                        }
                     } elseif ($kind === self::COLLECTION) {
                         $class = self::$shapes[$spec] ?? self::shape($spec);
                         $item = $class[3];
@@ -189,10 +198,11 @@ final class XmlStream
             $type -= self::NULLABLE;
         }
 
+        // A value that does not convert without loss stays a string, so hydration rejects it as from() does.
         return match ($type) {
-            self::INT => (int) $value,
-            self::FLOAT => (float) $value,
-            self::BOOL => $value === 'true' || $value === '1',
+            self::INT => ScalarCoercion::toInt($value) ?? $value,
+            self::FLOAT => ScalarCoercion::toFloat($value) ?? $value,
+            self::BOOL => filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? $value,
             default => $value,
         };
     }
@@ -245,7 +255,7 @@ final class XmlStream
             [$kind, $spec] = match (true) {
                 $param->caster !== null => [self::SCALAR, $param->allowsNull ? self::NULLABLE : self::STRING],
                 $param->dataCollectionClass !== null => [self::COLLECTION, $param->dataCollectionClass],
-                $param->nestedDataClass !== null => [self::NESTED, $param->nestedDataClass],
+                $param->nestedDataClass !== null => [$param->allowsNull ? self::NULLABLE_NESTED : self::NESTED, $param->nestedDataClass],
                 $param->phpType === 'array' => [self::LIST, self::STRING],
                 default => [self::SCALAR, self::scalarType($param)],
             };

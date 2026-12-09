@@ -6,7 +6,10 @@ namespace StdOut\SimpleDataObjects\Tests;
 
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Tests\Fixtures\AddressData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\DefaultedFlattenData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\NullableFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PersonData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\PipedFlattenData;
 
 class FlattenTest extends TestCase
 {
@@ -72,5 +75,45 @@ class FlattenTest extends TestCase
         $arr = $updated->toArray();
         $this->assertArrayNotHasKey('address', $arr);
         $this->assertSame('123 Main St', $arr['street']);
+    }
+
+    public function test_a_null_flattened_value_writes_no_key_and_reads_back_as_null(): void
+    {
+        $data = new NullableFlattenData('Alice');
+
+        $this->assertSame(['name' => 'Alice'], $data->toArray());
+        $this->assertNull(NullableFlattenData::from($data->toArray())->address);
+        $this->assertNull(NullableFlattenData::fromResult(['name' => 'Alice'])->value()->address);
+        $this->assertNull(NullableFlattenData::fromLazy(['name' => 'Alice'])->address);
+    }
+
+    public function test_a_present_nullable_flattened_value_still_round_trips(): void
+    {
+        $data = NullableFlattenData::from(['name' => 'Alice', 'street' => 'Main St', 'city' => 'Kyiv']);
+
+        $this->assertEquals($data, NullableFlattenData::from($data->toArray()));
+        $this->assertArrayHasKey('city', NullableFlattenData::fromResult(['name' => 'Alice', 'street' => 'Main St'])->errors());
+    }
+
+    public function test_an_absent_defaulted_flattened_value_takes_its_default(): void
+    {
+        $this->assertSame('Kyiv', DefaultedFlattenData::from(['name' => 'Alice'])->address->city);
+        $this->assertSame('Kyiv', DefaultedFlattenData::fromResult(['name' => 'Alice'])->value()->address->city);
+    }
+
+    public function test_from_result_runs_the_pipes_of_a_flattened_property(): void
+    {
+        $input = ['name' => 'alice', 'email' => 'a@example.com'];
+
+        $this->assertSame('ALICE', PipedFlattenData::from($input)->user->name);
+        $this->assertSame('ALICE', PipedFlattenData::fromResult($input)->value()->user->name);
+    }
+
+    public function test_from_result_reports_a_failing_flattened_pipe_under_the_property(): void
+    {
+        $errors = PipedFlattenData::fromResult(['name' => 'alice', 'email' => 'a@example.com', 'street' => 'Main St', 'city' => 'Kyiv'])->errors();
+
+        $this->assertSame(["Invalid value for field 'address': value pipe exploded"], array_values($errors));
+        $this->assertSame(['address'], array_keys($errors));
     }
 }

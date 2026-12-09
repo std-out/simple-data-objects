@@ -12,7 +12,7 @@ use StdOut\SimpleDataObjects\Support\ScalarString;
 
 final class UuidCast implements CastsValue, ProvidesJsonSchema
 {
-    private const string PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
+    private const string PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD';
 
     /** @param  array<string, mixed>  $state */
     public static function __set_state(array $state): self

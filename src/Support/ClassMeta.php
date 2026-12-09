@@ -64,13 +64,14 @@ final class ClassMeta
 
         foreach ($parameters as $meta) {
             $inputName = $meta->inputNames[0];
+            $ruleKey = self::ruleKey($inputName);
 
             if ($meta->isSensitive) {
                 $sensitiveFields[$meta->phpName] = true;
             }
 
             if ($meta->rules !== []) {
-                $validationRules[$inputName] = $meta->rules;
+                $validationRules[$ruleKey] = $meta->rules;
             }
 
             $isNested = $meta->nestedDataClass !== null || $meta->dataCollectionClass !== null;
@@ -89,7 +90,7 @@ final class ClassMeta
                 continue;
             }
 
-            $nestedPrefix = $meta->flatten ? '' : "{$inputName}.";
+            $nestedPrefix = $meta->flatten ? '' : "{$ruleKey}.";
 
             foreach ($meta->nestedRules as $suffix => $rules) {
                 $validationRules[$nestedPrefix.$suffix] = $rules;
@@ -262,6 +263,12 @@ final class ClassMeta
         return $expanded;
     }
 
+    /** Laravel reads a dot in a rule key as nesting; hydration reads the key literally. */
+    private static function ruleKey(string|int $inputName): string
+    {
+        return str_replace('.', '\\.', (string) $inputName);
+    }
+
     private static function isIndexIndependent(mixed $rule): bool
     {
         return ! is_string($rule) || (! str_contains($rule, '*') && ! str_starts_with($rule, 'distinct'));
@@ -294,6 +301,7 @@ final class ClassMeta
 
         foreach ($this->parameters as $param) {
             $name = $param->inputNames[0];
+            $key = self::ruleKey($name);
 
             if (! isset($data[$name])) {
                 continue;
@@ -314,23 +322,23 @@ final class ClassMeta
             if ($param->nestedDataClass !== null) {
                 if ($presenceDependent) {
                     foreach (MetadataRegistry::get($param->nestedDataClass)->validationRules as $suffix => $keyRules) {
-                        $rules["{$prefix}{$name}.{$suffix}"] = $keyRules;
+                        $rules["{$prefix}{$key}.{$suffix}"] = $keyRules;
                     }
                 }
 
-                $data[$name] = self::prepareNestedValidation($param->nestedDataClass, $data[$name], "{$prefix}{$name}.", $rules);
+                $data[$name] = self::prepareNestedValidation($param->nestedDataClass, $data[$name], "{$prefix}{$key}.", $rules);
             } elseif ($param->dataCollectionClass !== null) {
                 if ($presenceDependent) {
                     foreach (MetadataRegistry::get($param->dataCollectionClass)->validationRules as $suffix => $keyRules) {
-                        $rules["{$prefix}{$name}.*.{$suffix}"] = $keyRules;
+                        $rules["{$prefix}{$key}.*.{$suffix}"] = $keyRules;
                     }
                 }
 
-                foreach ($data[$name] as $key => $item) {
+                foreach ($data[$name] as $index => $item) {
                     $item = is_array($item) ? $item : self::normalizeItem($param->dataCollectionClass, $item);
 
                     if ($item !== null) {
-                        $data[$name][$key] = self::prepareNestedValidation($param->dataCollectionClass, $item, "{$prefix}{$name}.{$key}.", $rules);
+                        $data[$name][$index] = self::prepareNestedValidation($param->dataCollectionClass, $item, "{$prefix}{$key}.".self::ruleKey($index).'.', $rules);
                     }
                 }
             }

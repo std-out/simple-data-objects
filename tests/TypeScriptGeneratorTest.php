@@ -11,6 +11,8 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\BankPaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CardPaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ChannelData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ComputedNameData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\NullableFlattenData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\NullableSchemaData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalFieldData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PaymentMethodData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PersonData;
@@ -19,6 +21,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\ProfileData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TaggedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TeamData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TicketData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\TsKeysData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 
 class TypeScriptGeneratorTest extends TestCase
@@ -140,5 +143,35 @@ class TypeScriptGeneratorTest extends TestCase
         $ts = TypeScriptGenerator::generate([TaggedData::class]);
 
         $this->assertStringContainsString('tags: unknown[];', $ts);
+    }
+
+    public function test_nullable_nested_enum_and_in_fields_are_typed_like_to_json_writes_them(): void
+    {
+        $output = TypeScriptGenerator::generate([NullableSchemaData::class]);
+
+        $this->assertStringContainsString('  address: AddressData | null;', $output);
+        $this->assertStringContainsString("  status: 'active' | 'inactive' | null;", $output);
+        $this->assertStringContainsString('  level: 1 | 2 | 3;', $output);
+        $this->assertStringContainsString('  ratio: 0.5 | 1.5 | null;', $output);
+    }
+
+    public function test_keys_that_are_not_identifiers_are_quoted(): void
+    {
+        $output = TypeScriptGenerator::generate([TsKeysData::class]);
+
+        $this->assertStringContainsString("  'first-name': string;", $output);
+        $this->assertStringContainsString("  '2fa': boolean;", $output);
+        $this->assertStringContainsString("  'it\\'s': number;", $output);
+        $this->assertStringContainsString("  'full-name': unknown;", $output);
+    }
+
+    public function test_a_field_dropped_when_null_is_an_optional_key_without_null(): void
+    {
+        $output = TypeScriptGenerator::generate([TsKeysData::class, NullableFlattenData::class]);
+
+        $this->assertStringContainsString('  subtitle?: string;', $output);
+        $this->assertStringContainsString('  address?: AddressData;', $output);
+        $this->assertStringContainsString("  status?: 'active' | 'inactive';", $output);
+        $this->assertStringContainsString("export interface NullableFlattenData {\n  name: string;\n  street?: string;\n  city?: string;\n  zip?: string | null;\n}", $output);
     }
 }

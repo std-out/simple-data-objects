@@ -52,6 +52,19 @@ public readonly float $ratio,
 
 Before 3.0 the default was `finite: false`.
 
+## Accepted Values
+
+Both casts convert without loss, by the same rules as an `int` / `float` property without a cast, and reject anything else with `InvalidArgumentException`:
+
+| Input | `IntegerCast` | `FloatCast` |
+|---|---|---|
+| `'42'`, `42` | `42` | `42.0` |
+| `12.0` | `12` | `12.0` |
+| `12.9` | rejected | `12.9` |
+| `'1e3'` | rejected | `1000.0` |
+| `'abc'`, `'1,5'`, `true` | rejected | rejected |
+| `'99999999999999999999'`, `1e20` | rejected (overflows `int`) | `1.0E+20` |
+
 ## Null Handling
 
 Both casts return `null` for `null` input.

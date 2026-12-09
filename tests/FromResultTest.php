@@ -526,4 +526,20 @@ class FromResultTest extends TestCase
         $this->assertNull(StrictUserData::tryFrom(['name' => 'Alice', 'user_email' => 'a@example.com', 'extra' => 1]));
         $this->assertNotNull(StrictUserData::tryFrom(['name' => 'Alice', 'user_email' => 'a@example.com']));
     }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function nonIterableCollections(): iterable
+    {
+        yield 'JSON string' => ['{"name":"a"}', 'string'];
+        yield 'object' => [(object) ['name' => 'a'], 'stdClass'];
+        yield 'int' => [5, 'int'];
+    }
+
+    #[DataProvider('nonIterableCollections')]
+    public function test_a_collection_rejects_a_non_iterable_value_like_from(mixed $members, string $type): void
+    {
+        $errors = TeamData::fromResult(['name' => 'Core', 'members' => $members])->errors();
+
+        $this->assertSame(['members' => "Invalid value for field 'members': A data collection expects an array, got {$type}."], $errors);
+    }
 }

@@ -26,7 +26,9 @@ class FormData extends BaseData
 
 ## Falsy values → `false`
 
-`'0'`, `'false'`, `'no'`, `'off'`, `0`, `false`, `''`, `null`
+`'0'`, `'false'`, `'no'`, `'off'`, `0`, `false`, `''`
+
+Matching ignores case. `null` stays `null`. Any other value (`'maybe'`, `2`, `-1`) is rejected with `InvalidArgumentException`, so a typo never becomes `false`.
 
 ## Example
 

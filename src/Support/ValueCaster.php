@@ -6,13 +6,21 @@ namespace StdOut\SimpleDataObjects\Support;
 
 use BackedEnum;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
+use StdOut\SimpleDataObjects\Optional;
 use StdOut\SimpleDataObjects\TypedDataCollection;
 use UnitEnum;
 
 final class ValueCaster
 {
+    /** @var array<string, array<string|int, true>> */
+    private static array $flattenKeys = [];
+
     public static function cast(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): mixed
     {
+        if ($meta->isOptional && $value instanceof Optional) {
+            return $value;
+        }
+
         try {
             if ($meta->pipes !== []) {
                 $value = PipelineRunner::runOnValue($value, $meta->phpName, $meta->pipes);
@@ -33,7 +41,7 @@ final class ValueCaster
             }
 
             if ($meta->nestedDataClass !== null && $value !== null) {
-                return $value instanceof $meta->nestedDataClass ? $value : $meta->nestedDataClass::from($value);
+                return $value instanceof $meta->nestedDataClass || $meta->acceptsAsScalar($value) ? $value : $meta->nestedDataClass::from($value);
             }
 
             if ($meta->enumClass !== null && $value !== null && ! ($value instanceof UnitEnum)) {
@@ -59,7 +67,31 @@ final class ValueCaster
         }
     }
 
-    private static function castEnum(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): UnitEnum
+    /**
+     * A nullable or defaulted #[Flatten] property has no key of its own: it
+     * is absent when the input holds none of the nested class's keys.
+     *
+     * @param  array<mixed>  $data
+     */
+    public static function flattenAbsent(ParameterMeta $meta, #[\SensitiveParameter] array $data): bool
+    {
+        return array_intersect_key($data, self::$flattenKeys[$meta->nestedDataClass] ??= self::inputKeys((string) $meta->nestedDataClass)) === [];
+    }
+
+    /** @return array<string|int, true> */
+    private static function inputKeys(string $class): array
+    {
+        $meta = MetadataRegistry::get($class);
+        $keys = $meta->discriminatorField !== null ? [$meta->discriminatorField => true] : [];
+
+        foreach ($meta->parameters as $param) {
+            $keys += $param->flatten ? self::inputKeys((string) $param->nestedDataClass) : array_fill_keys($param->inputNames, true);
+        }
+
+        return $keys;
+    }
+
+    private static function castEnum(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): mixed
     {
         $enum = null;
 
@@ -73,6 +105,10 @@ final class ValueCaster
                     break;
                 }
             }
+        }
+
+        if ($enum === null && $meta->acceptsAsScalar($value)) {
+            return $value;
         }
 
         return $enum ?? throw DataHydrationException::invalidEnumValue($meta->enumClass, (string) $meta->inputNames[0], $value);

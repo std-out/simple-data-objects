@@ -14,6 +14,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalCollectionData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalFieldData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalNestedData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalPatchData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalWithDefaultData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\WhenLoadedOptionalData;
 
@@ -225,5 +226,29 @@ class OptionalTest extends TestCase
         $this->expectExceptionMessageMatches('/Optional cannot be combined/');
 
         OptionalFlattenData::from(['name' => 'Alice']);
+    }
+
+    public function test_with_resets_nested_enum_and_collection_fields_to_missing(): void
+    {
+        $data = OptionalPatchData::from([
+            'address' => ['street' => 'Main St', 'city' => 'Kyiv'],
+            'status' => 'active',
+            'members' => [['name' => 'A', 'email' => 'a@x']],
+        ]);
+
+        $reset = $data->with(address: Optional::missing(), status: Optional::missing(), members: Optional::missing());
+
+        $this->assertTrue(Optional::isMissing($reset->address));
+        $this->assertTrue(Optional::isMissing($reset->status));
+        $this->assertTrue(Optional::isMissing($reset->members));
+    }
+
+    public function test_an_explicit_missing_value_skips_hydration_and_pipes_on_every_entry_point(): void
+    {
+        $input = array_fill_keys(['address', 'status', 'members', 'piped', 'pipedMembers'], Optional::missing());
+
+        foreach ([OptionalPatchData::from($input), OptionalPatchData::fromResult($input)->value(), OptionalPatchData::fromLazy($input)] as $data) {
+            $this->assertSame([], $data->toArray());
+        }
     }
 }

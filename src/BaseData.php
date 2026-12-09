@@ -65,6 +65,10 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
      */
     public static function fromLazy(#[\SensitiveParameter] mixed $data): static
     {
+        if ($data instanceof static) {
+            return $data;
+        }
+
         $class = static::class;
         $reflector = self::$reflectors[$class] ??= new \ReflectionClass($class);
 
@@ -267,6 +271,10 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
 
     public static function fromValidated(#[\SensitiveParameter] mixed $data): static
     {
+        if ($data instanceof static) {
+            return $data;
+        }
+
         $array = is_array($data) ? $data : InputNormalizer::normalize(static::class, $data);
         $meta = MetadataRegistry::get(static::class);
 
@@ -301,6 +309,10 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
      */
     public static function fromValidatedResult(#[\SensitiveParameter] mixed $data): HydrationResult
     {
+        if ($data instanceof static) {
+            return HydrationResult::success($data);
+        }
+
         if (! is_array($data)) {
             try {
                 $data = InputNormalizer::normalize(static::class, $data);

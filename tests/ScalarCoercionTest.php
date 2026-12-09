@@ -150,7 +150,7 @@ class ScalarCoercionTest extends TestCase
 
     public function test_cast_properties_are_left_to_their_cast(): void
     {
-        $this->assertSame([1, 5], [ScalarData::from(['casted' => '1.9', 'int' => '5'])->casted, ScalarData::from(['int' => '5'])->int]);
+        $this->assertSame([3, 5], [ScalarData::from(['casted' => '3', 'int' => '5'])->casted, ScalarData::from(['int' => '5'])->int]);
     }
 
     /** @return iterable<string, array{array<string, mixed>}> */

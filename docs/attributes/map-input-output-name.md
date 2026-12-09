@@ -53,6 +53,8 @@ UserData::from(['userId' => 42])->toArray();  // ['id' => 42]
 UserData::from(['id' => 42]);                  // also accepted — makes the roundtrip work
 ```
 
+Two properties (or a property and a [`#[Computed]`](./computed.md) key) cannot share an output key: one would overwrite the other, so such a class is rejected with `InvalidArgumentException` when its metadata is built.
+
 ## Using only one of the two
 
 - `#[MapInputName]` alone leaves serialization on the default key (the PHP property name, or the [`#[TransformKeys]`](./transform-keys.md) strategy applied to it).

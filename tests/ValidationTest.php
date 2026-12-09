@@ -16,6 +16,7 @@ use StdOut\SimpleDataObjects\BaseData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\AliasedValidatedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\BoundedAmountData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CustomValidationException;
+use StdOut\SimpleDataObjects\Tests\Fixtures\DottedInputNameData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UnevaluableRuleData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ValidatedUserData;
@@ -292,5 +293,19 @@ class ValidationTest extends TestCase
         $this->expectException(CustomValidationException::class);
 
         BoundedAmountData::fromValidated(['amount' => 101]);
+    }
+
+    public function test_a_dotted_input_name_is_validated_under_the_literal_key_hydration_reads(): void
+    {
+        $this->assertSame('a@b.co', DottedInputNameData::fromValidated(['contact.email' => 'a@b.co'])->email);
+
+        $this->assertSame(
+            ['contact.email'],
+            array_keys(DottedInputNameData::fromValidatedResult(['contact.email' => 'not-an-email', 'contact' => ['email' => 'a@b.co']])->errors()),
+        );
+        $this->assertSame(
+            ['team.members.0.email'],
+            array_keys(DottedInputNameData::fromValidatedResult(['contact.email' => 'a@b.co', 'team.members' => [['name' => 'A', 'email' => 'bad']]])->errors()),
+        );
     }
 }

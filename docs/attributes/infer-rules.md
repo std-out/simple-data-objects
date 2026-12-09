@@ -29,10 +29,15 @@ class CreateOrderData extends BaseData
 | `float` | `numeric` |
 | `bool` | `boolean` |
 | `array` | `array` |
-| `BackedEnum` / `UnitEnum` | `Rule::enum(...)` |
+| `BackedEnum` | `Rule::enum(...)` |
+| `UnitEnum` (pure) | `in:` its case names |
 | nested `BaseData` | `array` (plus cascaded rules, see below) |
 | `#[DataCollection]` | `array` (plus cascaded rules, see below) |
 | any other / no type | *(no type rule — only presence)* |
+| a property with `#[Cast]` | *(no type rule — only presence)* |
+| a data class or enum in a union with `int`, `float`, `string` or `bool` | *(no type rule — only presence)* |
+
+Rules validate the raw input, before casts run, so a cast property gets no type rule: `'a,b'` for a `CommaSeparatedCast` `array` must pass. A union with a scalar member keeps such a value as it is, so the class or enum rule would reject what hydration accepts.
 
 Every inferred rule is prefixed with `required` or `nullable`, based on the property's own nullability (a nullable type, e.g. `?string`) — not on whether it has a default value.
 

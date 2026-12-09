@@ -60,6 +60,8 @@ final class ParameterMeta
         public readonly ?string $xmlSource = null,
         public readonly bool $isSensitive = false,
         public readonly ?string $scalarType = null,
+        /** @var list<string> scalar members (int, float, string, bool, true, false) of a union with a data or enum class */
+        public readonly array $unionScalars = [],
     ) {
         $this->isPlain = $caster === null
             && $nestedDataClass === null
@@ -80,6 +82,27 @@ final class ParameterMeta
         return is_array($value)
             ? array_any($value, self::holdsObject(...))
             : is_object($value) && ! $value instanceof \UnitEnum;
+    }
+
+    /** A value the union already accepts as one of its scalar members is kept as it is, as the constructor would. */
+    public function acceptsAsScalar(#[\SensitiveParameter] mixed $value): bool
+    {
+        foreach ($this->unionScalars as $type) {
+            $accepted = match ($type) {
+                'int' => \is_int($value),
+                'float' => \is_float($value) || \is_int($value),
+                'string' => \is_string($value),
+                'bool' => \is_bool($value),
+                'true' => $value === true,
+                default => $value === false,
+            };
+
+            if ($accepted) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param  array<string, mixed>  $state */
@@ -114,6 +137,7 @@ final class ParameterMeta
             xmlSource: $state['xmlSource'] ?? null,
             isSensitive: $state['isSensitive'] ?? false,
             scalarType: $state['scalarType'] ?? null,
+            unionScalars: $state['unionScalars'] ?? [],
         );
     }
 }

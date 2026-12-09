@@ -16,6 +16,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveFlattenNoConstructorData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveNestedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveOptionalData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\SensitivePipedFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitivePrivateData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveSubclassData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SensitiveWithoutTraitData;
@@ -183,6 +184,14 @@ class SensitiveTest extends TestCase
     {
         yield 'constructor' => [SensitiveFlattenData::class];
         yield 'without constructor' => [SensitiveFlattenNoConstructorData::class];
+    }
+
+    public function test_a_failing_pipe_on_a_sensitive_flattened_value_is_not_echoed(): void
+    {
+        $this->assertSame(
+            ['status' => "Invalid value for sensitive field 'status' of ".SensitivePipedFlattenData::class.'.'],
+            SensitivePipedFlattenData::fromResult(['status' => 'secret-4242'])->errors(),
+        );
     }
 
     /** @param  class-string<BaseData>  $class */

@@ -14,6 +14,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FilterData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredEnumData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredTreeData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\NullableSchemaData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalFieldData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderWithMoneyData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderWithUuidData;
@@ -118,7 +119,7 @@ class SchemaGeneratorTest extends TestCase
     {
         $schema = InferredTreeData::jsonSchema();
 
-        $this->assertSame(['$ref' => '#/$defs/InferredTreeData'], $schema['properties']['parent']);
+        $this->assertSame(['oneOf' => [['$ref' => '#/$defs/InferredTreeData'], ['type' => 'null']]], $schema['properties']['parent']);
         $this->assertArrayHasKey('InferredTreeData', $schema['$defs']);
     }
 
@@ -278,5 +279,15 @@ class SchemaGeneratorTest extends TestCase
 
         $this->assertSame([], $schema['properties']['anything']);
         $this->assertSame(['name'], $schema['required']);
+    }
+
+    public function test_nullable_nested_enum_and_in_fields_admit_exactly_what_to_json_writes(): void
+    {
+        $properties = NullableSchemaData::jsonSchema()['properties'];
+
+        $this->assertSame(['oneOf' => [['$ref' => '#/$defs/AddressData'], ['type' => 'null']]], $properties['address']);
+        $this->assertSame(['type' => ['string', 'null'], 'enum' => ['active', 'inactive', null]], $properties['status']);
+        $this->assertSame(['type' => 'integer', 'enum' => [1, 2, 3]], $properties['level']);
+        $this->assertSame(['type' => ['number', 'null'], 'enum' => [0.5, 1.5, null]], $properties['ratio']);
     }
 }

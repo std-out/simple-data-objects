@@ -6,6 +6,7 @@ namespace StdOut\SimpleDataObjects\Tests;
 
 use InvalidArgumentException;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Casts\BooleanCast;
 use StdOut\SimpleDataObjects\Casts\CommaSeparatedCast;
@@ -16,6 +17,7 @@ use StdOut\SimpleDataObjects\Casts\IntegerCast;
 use StdOut\SimpleDataObjects\Casts\JsonCast;
 use StdOut\SimpleDataObjects\Casts\TrimCast;
 use StdOut\SimpleDataObjects\Casts\UuidCast;
+use StdOut\SimpleDataObjects\Contracts\CastsValue;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EmptyKeyProvider;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FilterData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderWithUuidData;
@@ -34,9 +36,40 @@ class PrimitiveCastsTest extends TestCase
         $this->assertSame(42, (new IntegerCast)->get('42'));
     }
 
-    public function test_integer_cast_converts_float_to_int(): void
+    public function test_integer_cast_converts_an_integral_float_to_int(): void
     {
-        $this->assertSame(12, (new IntegerCast)->get(12.9));
+        $this->assertSame(12, (new IntegerCast)->get(12.0));
+    }
+
+    /** @return iterable<string, array{CastsValue, mixed}> */
+    public static function valuesACastCannotConvertWithoutLoss(): iterable
+    {
+        yield 'IntegerCast, word' => [new IntegerCast, 'abc'];
+        yield 'IntegerCast, overflowing string' => [new IntegerCast, '99999999999999999999'];
+        yield 'IntegerCast, overflowing float' => [new IntegerCast, 1e20];
+        yield 'IntegerCast, fraction' => [new IntegerCast, 12.9];
+        yield 'IntegerCast, bool' => [new IntegerCast, true];
+        yield 'FloatCast, word' => [new FloatCast, 'abc'];
+        yield 'FloatCast, decimal comma' => [new FloatCast, '1,5'];
+        yield 'FloatCast, bool' => [new FloatCast, true];
+        yield 'BooleanCast, unknown word' => [new BooleanCast, 'maybe'];
+        yield 'BooleanCast, two' => [new BooleanCast, 2];
+        yield 'BooleanCast, minus one' => [new BooleanCast, -1];
+    }
+
+    #[DataProvider('valuesACastCannotConvertWithoutLoss')]
+    public function test_a_cast_rejects_a_value_it_cannot_convert_without_loss(CastsValue $cast, mixed $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $cast->get($value);
+    }
+
+    public function test_casts_accept_the_documented_values(): void
+    {
+        $this->assertSame([-7, 3], [(new IntegerCast)->get('-7'), (new IntegerCast)->get(3)]);
+        $this->assertSame([1.5, 2.0, 1.0e3], [(new FloatCast)->get('1.5'), (new FloatCast)->get(2), (new FloatCast)->get('1e3')]);
+        $this->assertSame([true, false, false, false], [(new BooleanCast)->get(1), (new BooleanCast)->get(0), (new BooleanCast)->get(''), (new BooleanCast)->get('NO')]);
     }
 
     public function test_integer_cast_null_returns_null(): void
@@ -609,5 +642,21 @@ class PrimitiveCastsTest extends TestCase
     {
         $this->assertEquals(new FloatCast(2, false), FloatCast::__set_state(['decimals' => 2, 'finite' => false]));
         $this->assertEquals(new FloatCast(2), FloatCast::__set_state(['decimals' => 2]));
+    }
+
+    public function test_enum_cast_reads_back_the_case_name_it_writes_for_a_pure_enum(): void
+    {
+        $cast = new EnumCast(Priority::class, Priority::Low);
+
+        $this->assertSame(Priority::High, $cast->get($cast->set(Priority::High)));
+        $this->assertSame(Priority::Low, $cast->get('Urgent'));
+        $this->assertSame(Priority::Low, $cast->get(1));
+    }
+
+    public function test_uuid_cast_rejects_a_trailing_newline(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new UuidCast)->get("9D3B1F6E-2C4A-4B8E-9F0A-1234567890AB\n");
     }
 }

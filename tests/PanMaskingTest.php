@@ -92,13 +92,13 @@ class PanMaskingTest extends TestCase
         }
     }
 
-    public function test_native_date_parse_errors_mask_pans_and_keep_their_type(): void
+    public function test_native_date_parse_errors_mask_pans(): void
     {
         foreach ([new DateTimeCast, new DateTimeImmutableCast] as $cast) {
             try {
                 $cast->get(self::PAN);
-                $this->fail('Expected DateMalformedStringException.');
-            } catch (\DateMalformedStringException $e) {
+                $this->fail('Expected InvalidArgumentException.');
+            } catch (\InvalidArgumentException $e) {
                 $this->assertStringContainsString(self::MASKED, $e->getMessage());
                 $this->assertStringNotContainsString(self::PAN, $e->getMessage());
                 $this->assertNull($e->getPrevious());

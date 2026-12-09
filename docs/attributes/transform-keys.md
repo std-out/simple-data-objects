@@ -1,48 +1,50 @@
 # #[TransformKeys]
 
-Transforms all input keys at the class level using a named strategy. Applied before property lookup during hydration, and to property names during serialization.
+Derives every input and output key of a class from its PHP property name with a named case strategy, so the PHP side keeps its own naming while the array/JSON side uses another.
 
 ## Syntax
 
 ```php
 use StdOut\SimpleDataObjects\Attributes\TransformKeys;
 
-#[TransformKeys('snake')]    // or 'camel', 'studly', 'kebab'
+#[TransformKeys(TransformKeys::SNAKE_CASE)] // or CAMEL_CASE, STUDLY_CASE, KEBAB_CASE
 class MyData extends BaseData { ... }
 ```
 
+The short names `'snake'`, `'camel'`, `'studly'` and `'kebab'` are accepted too.
+
 ## Strategies
 
-| Strategy | Example input | After transform |
+The strategy names the case of the keys outside PHP:
+
+| Strategy | PHP property | Input and output key |
 |---|---|---|
-| `snake` | `firstName` | `first_name` |
-| `camel` | `first_name` | `firstName` |
-| `studly` | `first_name` | `FirstName` |
-| `kebab` | `firstName` | `first-name` |
+| `SNAKE_CASE` / `'snake'` | `firstName` | `first_name` |
+| `CAMEL_CASE` / `'camel'` | `first_name` | `firstName` |
+| `STUDLY_CASE` / `'studly'` | `first_name` | `FirstName` |
+| `KEBAB_CASE` / `'kebab'` | `firstName` | `first-name` |
 
-## Example: camelCase API → snake_case input
-
-Your PHP properties are `snake_case`, but the JSON payload uses `camelCase`:
+## Example: snake_case API, camelCase properties
 
 ```php
-#[TransformKeys('snake')]
+#[TransformKeys(TransformKeys::SNAKE_CASE)]
 class EventData extends BaseData
 {
     public function __construct(
-        public readonly string $event_name,
-        public readonly string $start_date,
-        public readonly int    $ticket_count,
+        public readonly string $eventName,
+        public readonly string $startDate,
+        public readonly int    $ticketCount,
     ) {}
 }
 
 $data = EventData::from([
-    'eventName'   => 'PHP Conf',
-    'startDate'   => '2025-06-15',
-    'ticketCount' => 500,
+    'event_name'   => 'PHP Conf',
+    'start_date'   => '2025-06-15',
+    'ticket_count' => 500,
 ]);
 
-$data->event_name;   // 'PHP Conf'
-$data->start_date;   // '2025-06-15'
+$data->eventName;   // 'PHP Conf'
+$data->startDate;   // '2025-06-15'
 ```
 
 ### Serialization mirrors the transform
@@ -50,9 +52,9 @@ $data->start_date;   // '2025-06-15'
 ```php
 $data->toArray();
 // [
-//   'eventName'   => 'PHP Conf',
-//   'startDate'   => '2025-06-15',
-//   'ticketCount' => 500,
+//   'event_name'   => 'PHP Conf',
+//   'start_date'   => '2025-06-15',
+//   'ticket_count' => 500,
 // ]
 ```
 

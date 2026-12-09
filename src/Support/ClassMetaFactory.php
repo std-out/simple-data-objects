@@ -87,6 +87,7 @@ final class ClassMetaFactory
 
             self::assertNoFlattenWithRejectUnknownKeys($class, $params, $rejectUnknownKeys);
             self::assertSensitiveFieldsProtected($reflection, $params);
+            self::assertDistinctOutputKeys($class, $params, $computed);
 
             return new ClassMeta(
                 $params,
@@ -121,6 +122,7 @@ final class ClassMetaFactory
 
         self::assertNoFlattenWithRejectUnknownKeys($class, $allParams, $rejectUnknownKeys);
         self::assertSensitiveFieldsProtected($reflection, $allParams);
+        self::assertDistinctOutputKeys($class, $allParams, $computed);
 
         return new ClassMeta(
             $allParams,
@@ -183,6 +185,34 @@ final class ClassMetaFactory
         }
 
         return $computed;
+    }
+
+    /**
+     * Two values written under one key overwrite each other in toArray(), so
+     * from(toArray()) would come back with different data.
+     *
+     * @param  list<ParameterMeta>  $params
+     * @param  array<string, string>  $computed  method name => output key
+     */
+    private static function assertDistinctOutputKeys(string $class, array $params, array $computed): void
+    {
+        $owners = [];
+
+        foreach ($params as $param) {
+            if (! $param->flatten) {
+                $owners[$param->outputName][] = "\${$param->phpName}";
+            }
+        }
+
+        foreach ($computed as $method => $key) {
+            $owners[$key][] = "{$method}()";
+        }
+
+        foreach ($owners as $key => $names) {
+            if (count($names) > 1) {
+                throw new \InvalidArgumentException("{$class}: output key '{$key}' is written by both ".implode(' and ', $names).'.');
+            }
+        }
     }
 
     /** @param list<ParameterMeta> $params */
@@ -352,11 +382,15 @@ final class ClassMetaFactory
             ? $parameter->allowsNull()
             : ($parameter->getType()?->allowsNull() ?? true);
 
+        $unionScalars = $nestedDataClass !== null || $enumClass !== null ? self::unionScalars($parameter) : [];
+        // Rules see the raw input: a cast or a scalar union member accepts values the declared class or type would not.
+        $typedInput = $castAttrs === [] && $unionScalars === [];
+
         $rules = match (true) {
             $explicitRules !== null && ! $explicitRules->merge => $explicitRules->rules,
             $inferRules && $flattenAttrs !== [] && ! $allowsNull && ! $hasDefault => $explicitRules->rules ?? [],
             $inferRules => [
-                ...RuleInferrer::forParameter($parameter, $allowsNull, $nestedDataClass, $enumClass, $dataCollectionClass, $isOptional),
+                ...RuleInferrer::forParameter($parameter, $allowsNull, $nestedDataClass, $enumClass, $dataCollectionClass, $isOptional, $typedInput),
                 ...$explicitRules->rules ?? [],
             ],
             default => $explicitRules->rules ?? [],
@@ -380,13 +414,14 @@ final class ClassMetaFactory
             pipes: $paramPipes,
             viaConstructor: $viaConstructor,
             whenLoadedRelation: $whenLoadedAttrs !== [] ? $whenLoadedAttrs[0]->newInstance()->relation : null,
-            nestedRules: RuleInferrer::cascade($nestedDataClass, $dataCollectionClass),
+            nestedRules: $typedInput ? RuleInferrer::cascade($nestedDataClass, $dataCollectionClass) : [],
             isOptional: $isOptional,
             hiddenExcept: $hiddenExcept,
             phpType: RuleInferrer::phpTypeName($parameter),
             xmlSource: self::xmlSource($parameter, $phpName, (string) $inputNames[0]),
             isSensitive: $parameter->getAttributes(Sensitive::class) !== [],
             scalarType: self::scalarType($parameter),
+            unionScalars: $unionScalars,
         );
     }
 
@@ -397,6 +432,26 @@ final class ClassMetaFactory
         return $type instanceof \ReflectionNamedType && in_array($type->getName(), ['int', 'float', 'string', 'bool'], true)
             ? $type->getName()
             : null;
+    }
+
+    /** @return list<string> */
+    private static function unionScalars(ReflectionParameter|ReflectionProperty $parameter): array
+    {
+        $type = $parameter->getType();
+
+        if (! $type instanceof \ReflectionUnionType) {
+            return [];
+        }
+
+        $scalars = [];
+
+        foreach ($type->getTypes() as $member) {
+            if ($member instanceof \ReflectionNamedType && in_array($member->getName(), ['int', 'float', 'string', 'bool', 'true', 'false'], true)) {
+                $scalars[] = $member->getName();
+            }
+        }
+
+        return $scalars;
     }
 
     private static function bindCaster(CastsValue $caster, ReflectionParameter|ReflectionProperty $parameter): CastsValue

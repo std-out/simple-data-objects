@@ -36,6 +36,13 @@ final class EnumCast implements CastsValue
             return ScalarCoercion::toBackedCase($this->enumClass, $value) ?? $this->default;
         }
 
+        // set() writes a pure enum's case name, so get() reads it back by name.
+        foreach ($this->enumClass::cases() as $case) {
+            if ($case->name === $value) {
+                return $case;
+            }
+        }
+
         return $this->default;
     }
 

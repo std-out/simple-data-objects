@@ -323,4 +323,58 @@ class CastsTest extends TestCase
         $this->assertSame(Status::Inactive, (new EnumCast(Status::class, Status::Inactive))->get(5));
         $this->assertNull((new EnumCast(Level::class))->get([2]));
     }
+
+    /** @return iterable<string, array{CastsValue}> */
+    public static function castsWithInputFormat(): iterable
+    {
+        yield 'DateTimeCast' => [new DateTimeCast('Y-m-d', 'd/m/Y')];
+        yield 'DateTimeImmutableCast' => [new DateTimeImmutableCast('Y-m-d', 'd/m/Y')];
+    }
+
+    #[DataProvider('castsWithInputFormat')]
+    public function test_a_cast_with_an_input_format_reads_its_own_output(CastsValue $cast): void
+    {
+        $this->assertSame('2025-06-15', $cast->set($cast->get($cast->set($cast->get('15/06/2025')))));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function datesThatDoNotExist(): iterable
+    {
+        yield 'day past the month end' => ['31/02/2025'];
+        yield 'month and day out of range' => ['99/99/2025'];
+    }
+
+    #[DataProvider('datesThatDoNotExist')]
+    public function test_an_input_format_rejects_a_date_that_does_not_exist(string $value): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new DateTimeCast('Y-m-d', 'd/m/Y'))->get($value);
+    }
+
+    public function test_fields_an_input_format_leaves_out_are_zero_not_the_current_time(): void
+    {
+        $this->assertSame('2025-06-15 00:00:00', (new DateTimeImmutableCast('Y-m-d H:i:s', 'Y-m-d'))->get('2025-06-15')->format('Y-m-d H:i:s'));
+        $this->assertSame('1970-01-01 10:30', (new DateTimeCast('Y-m-d H:i', 'H:i'))->get('10:30')->format('Y-m-d H:i'));
+    }
+
+    public function test_an_input_format_with_its_own_reset_is_used_as_given(): void
+    {
+        $this->assertSame('2025-06-15 00:00:00', (new DateTimeImmutableCast('Y-m-d H:i:s', 'Y-m-d|'))->get('2025-06-15')->format('Y-m-d H:i:s'));
+    }
+
+    public function test_without_an_input_format_the_output_format_is_read_first(): void
+    {
+        $cast = new DateTimeImmutableCast('d/m/Y');
+
+        $this->assertSame('2025-06-05', $cast->get('05/06/2025')->format('Y-m-d'));
+        $this->assertSame('2025-06-15', $cast->get('2025-06-15T12:00:00Z')->format('Y-m-d'));
+    }
+
+    public function test_an_unparseable_value_without_an_input_format_throws_invalid_argument(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        (new DateTimeCast('Y-m-d'))->get('garbage');
+    }
 }

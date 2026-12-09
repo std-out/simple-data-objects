@@ -93,8 +93,9 @@ Every object of a list is merged, so a list of a hundred orders gives better typ
 
 Keys:
 
-- `snake_case` keys throughout get one class-level `#[TransformKeys(TransformKeys::SNAKE_CASE)]` and camelCase properties.
+- `snake_case` keys throughout get one class-level `#[TransformKeys(TransformKeys::SNAKE_CASE)]` and camelCase properties. It is used only when every key of the class is its property's snake_case form; with a `fooBar` key alongside, each renamed key gets `#[MapPropertyName]` instead.
 - Any other key that isn't a valid property name gets `#[MapPropertyName]`: `created-at` → `$createdAt`, `2fa` → `$field2fa`.
+- A nested class is named after the property, so it is always a valid PHP name: `2fa` → `Field2faData`, `@meta` → `MetaData`, `g:price` → `GPriceData`.
 - `toArray()` gives the original keys back.
 
 Objects with the same fields share one class. Two different shapes under the same key get distinct names: `AddressData`, then `BillingAddressData`.
