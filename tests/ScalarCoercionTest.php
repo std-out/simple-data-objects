@@ -194,4 +194,13 @@ class ScalarCoercionTest extends TestCase
 
         $class::fromLazy([$field => 1.5])->{$field};
     }
+
+    public function test_only_the_alias_that_is_read_is_converted(): void
+    {
+        $input = ['flag' => 'yes', 'is_flag' => 'n/a'];
+
+        $this->assertTrue(ScalarData::from($input)->flag);
+        $this->assertTrue(ScalarData::fromLazy($input)->flag);
+        $this->assertTrue(ScalarData::fromResult($input)->value()->flag);
+    }
 }
