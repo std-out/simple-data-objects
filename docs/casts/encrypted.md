@@ -83,7 +83,7 @@ What changes compared to the legacy format:
 - **Key ID in every value.** Values look like `v2:2026:…`; new values use `currentKeyId()`, older IDs stay readable, so keys rotate without downtime.
 - **Bound to the field.** The class and property name are authenticated as associated data. A ciphertext copied into another field (`pan` → `holder`) or another class fails with `RuntimeException: Decryption failed`. Subclasses share the binding of the class that declares the property. Pass `context: 'customers.pan'` to choose the binding yourself, for example to keep data readable after renaming a class.
 - **Length hidden.** The plaintext is padded to 32-byte blocks, so a 13-digit and a 19-digit card number produce ciphertexts of the same length.
-- **Strong keys only.** Each key must be 32 random bytes — raw, or base64 / base64url-encoded (`base64_encode(random_bytes(32))`). Passwords and other printable strings are rejected. A per-purpose subkey is derived with `sodium_crypto_kdf_derive_from_key`.
+- **Strong keys only.** Each key must be 32 random bytes — raw, or base64 / base64url-encoded (`base64_encode(random_bytes(32))`). Passwords and other printable strings are rejected, including a base64-looking string that is not an exact encoding of 32 bytes. A passphrase of exactly 43–44 base64 characters can still happen to decode to 32 bytes and cannot be told apart from a real key, so always generate keys with `random_bytes()`. A per-purpose subkey is derived with `sodium_crypto_kdf_derive_from_key`.
 - **Key ID format.** IDs match `[A-Za-z0-9_-]{1,32}`.
 
 To migrate existing data, keep the old key next to the keyring. The cast then reads both formats and writes only the new one:

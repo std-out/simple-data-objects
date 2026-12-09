@@ -180,6 +180,7 @@ class EncryptedKeyringTest extends TestCase
 
         yield 'short key' => [['k1' => 'too-short'], 'k1', "Key 'k1' of ".ConfigurableKeyring::class.' must be 32 random bytes'];
         yield 'printable 32-character key' => [['k1' => str_repeat('a', 32)], 'k1', 'must be 32 random bytes'];
+        yield '43-character passphrase of base64 letters' => [['k1' => 'CorrectHorseBatteryStapleIsMyDatabaseKey123'], 'k1', 'must be 32 random bytes'];
         yield 'key id with a colon' => [['k:1' => $key], 'k:1', "Key id 'k:1'"];
         yield 'current key missing' => [['k1' => $key], 'k2', "Current key id 'k2' is not among the keys"];
     }

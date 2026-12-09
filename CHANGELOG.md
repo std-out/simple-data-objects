@@ -12,6 +12,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   properties) reports the extra properties' errors together with the
   constructor's, as it does for a class without a constructor, instead of
   dropping them when a constructor field failed.
+- `EncryptedCast`, `BlindIndex` and keyrings accept a base64 key only when
+  it is the exact encoding of 32 bytes, which rejects most printable
+  passphrases of 43–44 base64 characters, such as
+  `CorrectHorseBatteryStapleIsMyDatabaseKey123`, that used to pass as
+  random keys. Keys made with `random_bytes()` are unaffected.
 
 ## [3.0.5] — 2026-12-09
 
