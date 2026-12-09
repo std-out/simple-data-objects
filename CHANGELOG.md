@@ -20,6 +20,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - A value the date casts cannot parse now raises `InvalidArgumentException`,
   as documented, instead of `DateMalformedStringException`. The docs no
   longer claim that `'15/06/2025'` parses without an `inputFormat`.
+- `IntegerCast`, `FloatCast` and `BooleanCast` reject what they cannot
+  convert without loss, like a property without a cast: `'abc'`, an
+  overflowing number, `12.9` for `IntegerCast`, `'1,5'` for `FloatCast`,
+  and `'maybe'`, `2` or `-1` for `BooleanCast` raise
+  `InvalidArgumentException` instead of becoming `0`, `PHP_INT_MAX` or
+  `false`.
+- `EnumCast` reads a pure enum back by case name, the way `set()` writes
+  it, so `from($data->toArray())` keeps the value instead of turning it
+  into `null` or the default.
+- `UuidCast` rejects a value with a trailing newline, which its pattern
+  let through into the property and the output.
 
 ## [3.0.4] — 2026-12-09
 

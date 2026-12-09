@@ -378,4 +378,3 @@ class CastsTest extends TestCase
         (new DateTimeCast('Y-m-d'))->get('garbage');
     }
 }
-

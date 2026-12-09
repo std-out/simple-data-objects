@@ -7,6 +7,7 @@ namespace StdOut\SimpleDataObjects\Casts;
 use InvalidArgumentException;
 use StdOut\SimpleDataObjects\Contracts\CastsValue;
 use StdOut\SimpleDataObjects\Contracts\ProvidesJsonSchema;
+use StdOut\SimpleDataObjects\Support\ScalarCoercion;
 
 final class IntegerCast implements CastsValue, ProvidesJsonSchema
 {
@@ -26,7 +27,8 @@ final class IntegerCast implements CastsValue, ProvidesJsonSchema
             throw new InvalidArgumentException('IntegerCast expects a scalar, got '.get_debug_type($value).'.');
         }
 
-        return (int) $value;
+        return ScalarCoercion::toInt($value)
+            ?? throw new InvalidArgumentException('IntegerCast cannot convert '.get_debug_type($value).' to int without loss.');
     }
 
     public function set(#[\SensitiveParameter] mixed $value): ?int

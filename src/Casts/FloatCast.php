@@ -31,7 +31,9 @@ final class FloatCast implements CastsValue, ProvidesJsonSchema
             throw new InvalidArgumentException('FloatCast expects a scalar, got '.get_debug_type($value).'.');
         }
 
-        $float = (float) $value;
+        $float = \is_int($value) || \is_float($value) || (\is_string($value) && is_numeric($value))
+            ? (float) $value
+            : throw new InvalidArgumentException('FloatCast expects a number or a numeric string, got '.get_debug_type($value).'.');
 
         if ($this->finite && ! is_finite($float)) {
             throw new InvalidArgumentException('FloatCast rejects INF and NAN; pass finite: false to accept them.');

@@ -52,7 +52,7 @@ final class ScalarCoercion
         return is_string($value) || is_int($value) || is_float($value) || $value instanceof \Stringable ? (string) $value : null;
     }
 
-    private static function toInt(#[\SensitiveParameter] mixed $value): ?int
+    public static function toInt(#[\SensitiveParameter] mixed $value): ?int
     {
         return match (true) {
             is_int($value) => $value,
