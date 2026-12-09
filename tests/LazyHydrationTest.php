@@ -7,6 +7,7 @@ namespace StdOut\SimpleDataObjects\Tests;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ContextHiddenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EmptyData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\HybridData;
@@ -157,5 +158,14 @@ class LazyHydrationTest extends TestCase
 
         $this->assertSame('A', $a->name);
         $this->assertSame('B', $b->name);
+    }
+
+    public function test_an_instance_of_the_class_is_returned_as_it_is(): void
+    {
+        $data = ContextHiddenData::from(['name' => 'A', 'internalNote' => 'n', 'secret' => 's']);
+
+        $this->assertSame($data, ContextHiddenData::fromLazy($data));
+        $this->assertSame($data, ContextHiddenData::fromValidated($data));
+        $this->assertSame($data, ContextHiddenData::fromValidatedResult($data)->value());
     }
 }

@@ -160,6 +160,7 @@ $user instanceof UserData;          // true — a real instance, not a proxy
 
 Everything is transparent after the first access — casts, pipes, `toArray()`, `equals()` behave exactly as with `from()`. Two things to keep in mind:
 
+- **An instance of the class is returned as it is**, as `from()`, `fromValidated()` and both `*Result()` methods do, never re-read through `toArray()`.
 - **Validation of input is deferred too**: invalid data throws `DataHydrationException` at the first property access, not at `fromLazy()`. Use `from()` when you want failures at the construction site.
 - **The win depends on how expensive hydration is.** Measured with 10% of objects actually read: ~3× faster for a cast-heavy DTO (`json_decode`, trims, rounding), ~6× for a DTO holding a collection of 20 nested DTOs — but for a tiny flat DTO plain `from()` is already so cheap that creating the ghost costs about the same as hydrating it. Rule of thumb: reach for `fromLazy()` when DTOs carry casts, nested objects, or collections *and* not every instance is consumed.
 
