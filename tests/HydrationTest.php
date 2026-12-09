@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Tests;
 
 use JsonSerializable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\InputNormalizer;
+use StdOut\SimpleDataObjects\Tests\Fixtures\Level;
+use StdOut\SimpleDataObjects\Tests\Fixtures\LevelData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\MultiUnionData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NullableData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ObjectDefaultCartData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Priority;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ProfileData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StatusCode;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TicketData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 
@@ -312,5 +317,65 @@ class HydrationTest extends TestCase
         $this->expectException(DataHydrationException::class);
 
         TicketData::from(['title' => 'Bug', 'priority' => 'Low', 'fallbackPriority' => 'Nope']);
+    }
+
+    /** @return iterable<string, array{\Closure(array<string, mixed>): ObjectDefaultCartData}> */
+    public static function entryPoints(): iterable
+    {
+        yield 'from' => [ObjectDefaultCartData::from(...)];
+        yield 'fromResult' => [static fn (array $data): ObjectDefaultCartData => ObjectDefaultCartData::fromResult($data)->value()];
+        yield 'fromValidatedResult' => [static fn (array $data): ObjectDefaultCartData => ObjectDefaultCartData::fromValidatedResult($data)->value()];
+        yield 'fromLazy' => [ObjectDefaultCartData::fromLazy(...)];
+    }
+
+    /** @param  \Closure(array<string, mixed>): ObjectDefaultCartData  $hydrate */
+    #[DataProvider('entryPoints')]
+    public function test_each_instance_gets_its_own_object_default(\Closure $hydrate): void
+    {
+        $a = $hydrate(['id' => 'a']);
+        $b = $hydrate(['id' => 'b']);
+
+        $this->assertNotSame($a->items, $b->items);
+        $this->assertNotSame($a->groups[0], $b->groups[0]);
+        $this->assertNotSame($a->address, $b->address);
+        $this->assertNotSame($a->addresses, $b->addresses);
+        $this->assertEquals(new ObjectDefaultCartData('c'), $a->with(id: 'c'));
+        $this->assertSame($a->status, $b->status);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, Level|StatusCode}> */
+    public static function scalarsOfTheOtherBackingType(): iterable
+    {
+        yield 'numeric string for an int enum' => [['level' => '2'], Level::High];
+        yield 'integral float for an int enum' => [['level' => 2.0], Level::High];
+        yield 'int for a string enum' => [['code' => 404], StatusCode::NotFound];
+    }
+
+    /** @param  array<string, mixed>  $input */
+    #[DataProvider('scalarsOfTheOtherBackingType')]
+    public function test_backed_enum_accepts_a_scalar_of_the_other_type_without_loss(array $input, Level|StatusCode $expected): void
+    {
+        $data = LevelData::from($input);
+
+        $this->assertSame($expected, $data->level ?? $data->code);
+    }
+
+    /** @return iterable<string, array{string, mixed}> */
+    public static function scalarsNoCaseMatches(): iterable
+    {
+        yield 'unknown numeric string' => ['level', '3'];
+        yield 'non-numeric string for an int enum' => ['level', 'x'];
+        yield 'lossy float for an int enum' => ['level', 1.5];
+        yield 'bool for an int enum' => ['level', true];
+        yield 'unknown int for a string enum' => ['code', 500];
+    }
+
+    #[DataProvider('scalarsNoCaseMatches')]
+    public function test_backed_enum_reports_a_value_no_case_matches(string $field, mixed $value): void
+    {
+        $this->expectException(DataHydrationException::class);
+        $this->expectExceptionMessageMatches("/^Invalid value .+ for field '{$field}'; expected a case of /");
+
+        LevelData::from([$field => $value]);
     }
 }

@@ -6,6 +6,7 @@ namespace StdOut\SimpleDataObjects\Support;
 
 use PhpToken;
 use ReflectionClass;
+use StdOut\SimpleDataObjects\Attributes\Discriminator;
 use StdOut\SimpleDataObjects\BaseData;
 
 /**
@@ -21,18 +22,24 @@ final class CacheWarmer
      */
     public static function warm(string $storagePath, array $paths): array
     {
+        $classes = self::discover($paths);
+
+        // Build every class from its code before persisting any: a class reads
+        // its nested classes' metadata, which must not come from a stale file.
+        MetadataRegistry::setStoragePath('');
+        MetadataRegistry::clearCache();
+
+        foreach ($classes as $class) {
+            self::build($class, MetadataRegistry::get(...));
+        }
+
         MetadataRegistry::setStoragePath($storagePath);
 
         $warmed = [];
         $skipped = [];
 
-        foreach (self::discover($paths) as $class) {
-            try {
-                MetadataRegistry::refresh($class);
-            } catch (\Throwable $e) {
-                // Fail fast, but name the offending class — deploy logs must be actionable
-                throw new \RuntimeException("Cannot warm {$class}: {$e->getMessage()}", 0, $e);
-            }
+        foreach ($classes as $class) {
+            self::build($class, MetadataRegistry::refresh(...));
 
             if (MetadataRegistry::isPersisted($class)) {
                 $warmed[] = $class;
@@ -43,6 +50,17 @@ final class CacheWarmer
         }
 
         return ['warmed' => $warmed, 'skipped' => $skipped];
+    }
+
+    /** @param  \Closure(class-string): ClassMeta  $build */
+    private static function build(string $class, \Closure $build): void
+    {
+        try {
+            $build($class);
+        } catch (\Throwable $e) {
+            // Fail fast, but name the offending class — deploy logs must be actionable
+            throw new \RuntimeException("Cannot warm {$class}: {$e->getMessage()}", 0, $e);
+        }
     }
 
     /**
@@ -86,7 +104,7 @@ final class CacheWarmer
         foreach ($paths as $path) {
             foreach (self::phpFiles($path) as $file) {
                 foreach (self::classesInFile($file) as $fqcn) {
-                    if (is_subclass_of($fqcn, BaseData::class) && ! (new ReflectionClass($fqcn))->isAbstract()) {
+                    if (is_subclass_of($fqcn, BaseData::class) && self::hasMetadata(new ReflectionClass($fqcn))) {
                         $classes[] = $fqcn;
                     }
                 }
@@ -96,6 +114,16 @@ final class CacheWarmer
         sort($classes);
 
         return $classes;
+    }
+
+    /**
+     * An abstract class is hydrated only as a #[Discriminator] dispatcher.
+     *
+     * @param  ReflectionClass<BaseData>  $class
+     */
+    private static function hasMetadata(ReflectionClass $class): bool
+    {
+        return ! $class->isAbstract() || $class->getAttributes(Discriminator::class) !== [];
     }
 
     /** @return list<string> */

@@ -6,15 +6,21 @@ namespace StdOut\SimpleDataObjects\Tests;
 
 use DateTime;
 use DateTimeImmutable;
+use DateTimeInterface;
 use DateTimeZone;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Casts\DateTimeCast;
 use StdOut\SimpleDataObjects\Casts\DateTimeImmutableCast;
 use StdOut\SimpleDataObjects\Casts\EnumCast;
+use StdOut\SimpleDataObjects\Contracts\CastsValue;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\Level;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StatusCode;
+use StdOut\SimpleDataObjects\Tests\Fixtures\UtcEventData;
 
 class CastsTest extends TestCase
 {
@@ -234,5 +240,87 @@ class CastsTest extends TestCase
         $result = $cast->set('2024-06-01');
 
         $this->assertSame('2024-06-01', $result);
+    }
+
+    /** @return iterable<string, array{CastsValue}> */
+    public static function castsWithTimeButNoOffset(): iterable
+    {
+        yield 'DateTimeCast with timezone' => [new DateTimeCast('Y-m-d H:i:s', timezone: 'UTC')];
+        yield 'DateTimeImmutableCast with timezone' => [new DateTimeImmutableCast('Y-m-d H:i:s', timezone: 'UTC')];
+        yield 'DateTimeImmutableCast with input format' => [new DateTimeImmutableCast('d.m.Y H:i', 'd.m.Y H:i', 'America/New_York')];
+        yield 'DateTimeImmutableCast without timezone' => [new DateTimeImmutableCast('Y-m-d H:i:s')];
+    }
+
+    #[DataProvider('castsWithTimeButNoOffset')]
+    public function test_a_format_without_offset_round_trips_the_moment(CastsValue $cast): void
+    {
+        $value = new DateTimeImmutable('2025-06-15T12:00:00+03:00');
+
+        $this->assertEquals($value, $cast->get($cast->set($value)));
+    }
+
+    public function test_a_format_without_offset_is_written_in_the_cast_timezone(): void
+    {
+        $this->assertSame('2025-06-15 09:00:00', (new DateTimeImmutableCast('Y-m-d H:i:s', timezone: 'UTC'))->set('2025-06-15T12:00:00+03:00'));
+        $this->assertSame('2025-06-15 12:00', (new DateTimeCast('Y-m-d H:i', timezone: 'Europe/Kyiv'))->set(new DateTime('2025-06-15T09:00:00Z')));
+    }
+
+    public function test_without_a_timezone_the_default_timezone_is_used(): void
+    {
+        $default = date_default_timezone_get();
+        date_default_timezone_set('Europe/Kyiv');
+
+        try {
+            $this->assertSame('15:00', (new DateTimeCast('H:i'))->set('2025-06-15T12:00:00Z'));
+        } finally {
+            date_default_timezone_set($default);
+        }
+    }
+
+    public function test_setting_a_mutable_value_leaves_it_unchanged(): void
+    {
+        $value = new DateTime('2025-06-15T12:00:00+03:00');
+
+        (new DateTimeCast('Y-m-d H:i:s', timezone: 'UTC'))->set($value);
+
+        $this->assertSame('+03:00', $value->getTimezone()->getName());
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function formatsThatKeepTheValueOffset(): iterable
+    {
+        yield 'ATOM' => [DateTimeInterface::ATOM, '2025-06-15T12:00:00+03:00'];
+        yield 'offset without colon' => ['Y-m-d H:i O', '2025-06-15 12:00 +0300'];
+        yield 'ISO 8601' => ['c', '2025-06-15T12:00:00+03:00'];
+        yield 'timestamp' => ['U', '1749978000'];
+        yield 'date only' => ['Y-m-d', '2025-06-15'];
+        yield 'escaped time characters' => ['Y-m-d \\H\\i', '2025-06-15 Hi'];
+    }
+
+    #[DataProvider('formatsThatKeepTheValueOffset')]
+    public function test_formats_with_an_offset_or_without_a_time_keep_the_value_as_given(string $format, string $expected): void
+    {
+        $this->assertSame($expected, (new DateTimeImmutableCast($format, timezone: 'UTC'))->set('2025-06-15T12:00:00+03:00'));
+    }
+
+    public function test_round_trip_through_a_data_class_keeps_the_moment(): void
+    {
+        $a = UtcEventData::from(['at' => '2025-06-15T12:00:00+03:00']);
+
+        $this->assertSame(['at' => '2025-06-15 09:00:00'], $a->toArray());
+        $this->assertEquals($a->at, UtcEventData::from($a->toArray())->at);
+    }
+
+    public function test_enum_cast_reads_a_scalar_of_the_other_backing_type(): void
+    {
+        $this->assertSame(Level::High, (new EnumCast(Level::class, Level::Low))->get('2'));
+        $this->assertSame(StatusCode::NotFound, (new EnumCast(StatusCode::class))->get(404));
+    }
+
+    public function test_enum_cast_falls_back_to_default_on_a_value_of_the_other_type(): void
+    {
+        $this->assertSame(Level::Low, (new EnumCast(Level::class, Level::Low))->get('bogus'));
+        $this->assertSame(Status::Inactive, (new EnumCast(Status::class, Status::Inactive))->get(5));
+        $this->assertNull((new EnumCast(Level::class))->get([2]));
     }
 }

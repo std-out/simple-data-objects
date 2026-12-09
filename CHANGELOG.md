@@ -7,6 +7,43 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.4] — 2026-12-09
+
+### Fixed
+- `DateTimeCast` and `DateTimeImmutableCast` now write a value in the
+  cast's timezone (or the default timezone when none is set) when the
+  output format has a time of day but no offset. Such a string is read
+  back in that timezone, so a value given with another offset came back
+  as a different moment after `from($data->toArray())`. Formats with an
+  offset and date-only formats are unchanged.
+- `fromResult()`, `fromValidatedResult()` and `fromLazy()` no longer
+  coerce a union-typed value PHP would convert with loss, such as `1.5`
+  for `int|string`, which `from()` rejects. Their compiled hydrators ran
+  without strict types unless they were read from the metadata cache.
+- A constructor default built with `new`, such as
+  `ArrayObject $items = new ArrayObject()`, is now built again for every
+  hydrated instance, as PHP does for `new Cart()`. Hydration reused the
+  single object read when the metadata was built, so every instance
+  shared it and a change to one showed up in all of them.
+- `sdo:warm`, `bin/sdo-warm`, `sdo:typescript` and `bin/sdo-typescript`
+  now include an abstract `#[Discriminator]` class. They skipped every
+  abstract class, so a deploy kept the parent's stale cache file and
+  rejected a newly mapped subtype, and the TypeScript output referenced a
+  union type it never declared.
+- Warming the cache now builds a class's nested rules from the nested
+  class's code. It read them from the nested class's cache file before
+  that file was rebuilt, so after a change to a nested class's
+  `#[Rules]` the parent kept validating with the old ones.
+- A backed enum property and `EnumCast` now accept a scalar of the other
+  type when it converts without loss, as a scalar property does: `'2'`
+  from a query string finds the case backed by `2`, and `404` from JSON
+  the case backed by `'404'`. `tryFrom()` threw a `TypeError` for them,
+  so a valid value was rejected, an unknown one was reported with the
+  `TypeError` message instead of `expected a case of …`, and `EnumCast`
+  threw instead of returning its `default`.
+- The metadata cache format changed, so cache files written by an earlier
+  version are rebuilt on first use.
+
 ## [3.0.3] — 2026-12-07
 
 ### Fixed
@@ -812,7 +849,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...HEAD
+[3.0.4]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/std-out/simple-data-objects/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/std-out/simple-data-objects/compare/v3.0.0...v3.0.1

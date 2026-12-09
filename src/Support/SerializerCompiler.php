@@ -55,7 +55,7 @@ final class SerializerCompiler
             $p = $meta->parameters;
 
             /** @var Closure(object): array<string, mixed> $fn */
-            $fn = Closure::bind(eval('return '.self::generate($class, $meta).';'), null, $class);
+            $fn = Closure::bind(eval('declare(strict_types=1); return '.self::generate($class, $meta).';'), null, $class);
 
             return self::$serializers[$class] = $fn;
         }
@@ -65,8 +65,8 @@ final class SerializerCompiler
 
         /** @var Closure(object, string): array<string, mixed> $fn */
         $fn = $declared
-            ? Closure::bind(eval('return '.self::generate($class, $meta, $context, true).';'), null, $class)
-            : self::$undeclaredContextSerializers[$class] ??= Closure::bind(eval('return '.self::generate($class, $meta, null, true).';'), null, $class);
+            ? Closure::bind(eval('declare(strict_types=1); return '.self::generate($class, $meta, $context, true).';'), null, $class)
+            : self::$undeclaredContextSerializers[$class] ??= Closure::bind(eval('declare(strict_types=1); return '.self::generate($class, $meta, null, true).';'), null, $class);
 
         if ($declared || count(self::$contextualSerializers[$class] ?? []) < self::MAX_CACHED_CONTEXTS) {
             self::$contextualSerializers[$class][$context] = $fn;

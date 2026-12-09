@@ -64,9 +64,7 @@ final class ValueCaster
         $enum = null;
 
         if (is_subclass_of($meta->enumClass, BackedEnum::class)) {
-            if (is_int($value) || is_string($value)) {
-                $enum = $meta->enumClass::tryFrom($value);
-            }
+            $enum = ScalarCoercion::toBackedCase($meta->enumClass, $value);
         } elseif (is_string($value)) {
             // Pure (non-backed) enums have no tryFrom(); match by case name
             foreach ($meta->enumClass::cases() as $case) {
