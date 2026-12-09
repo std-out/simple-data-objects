@@ -45,6 +45,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - `fromResult()` rejects a non-iterable `#[DataCollection]` value under the
   field's key, as `from()` does, instead of casting a string or object to
   an array or reporting a scalar under `items.0.$input`.
+- A union of a data class or enum with scalar members (`UserData|int`,
+  `Status|string`) keeps a value a scalar member accepts, as the
+  constructor does, instead of failing to hydrate it into the class.
+- `with(field: Optional::missing())`, and an explicit `Optional::missing()`
+  in the input, work for nested, enum and collection fields instead of
+  trying to hydrate the sentinel.
+- `fromLazy()`, `fromValidated()` and `fromValidatedResult()` return an
+  instance of the class as it is, like `from()`, instead of re-reading it
+  through `toArray()`, which dropped hidden fields and used output names.
 
 ## [3.0.4] — 2026-12-09
 

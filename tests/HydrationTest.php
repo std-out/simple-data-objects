@@ -17,6 +17,8 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\ObjectDefaultCartData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Priority;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ProfileData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ScalarMembersUnionData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ScalarUnionData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 use StdOut\SimpleDataObjects\Tests\Fixtures\StatusCode;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TicketData;
@@ -377,5 +379,38 @@ class HydrationTest extends TestCase
         $this->expectExceptionMessageMatches("/^Invalid value .+ for field '{$field}'; expected a case of /");
 
         LevelData::from([$field => $value]);
+    }
+
+    public function test_a_value_a_scalar_member_of_the_union_accepts_is_kept_as_it_is(): void
+    {
+        $data = ScalarUnionData::from(['owner' => 42, 'address' => 'Main St, Kyiv']);
+
+        $this->assertSame([42, 'Main St, Kyiv'], [$data->owner, $data->address]);
+        $this->assertSame(42, ScalarUnionData::fromResult(['owner' => 42])->value()->owner);
+        $this->assertSame(42, ScalarUnionData::fromLazy(['owner' => 42])->owner);
+        $this->assertSame(42, ScalarUnionData::from(['owner' => ['name' => 'A', 'email' => 'a@x']])->with(owner: 42)->owner);
+    }
+
+    public function test_a_value_no_scalar_member_accepts_is_still_hydrated_into_the_class(): void
+    {
+        $this->assertInstanceOf(UserData::class, ScalarUnionData::from(['owner' => ['name' => 'A', 'email' => 'a@x']])->owner);
+        $this->assertSame(['owner.$input'], array_keys(ScalarUnionData::fromResult(['owner' => '42'])->errors()));
+    }
+
+    public function test_an_enum_union_keeps_a_scalar_that_matches_no_case(): void
+    {
+        $this->assertSame(Status::Active, MultiUnionData::from(['status' => 'active'])->status);
+        $this->assertSame('archived', MultiUnionData::from(['status' => 'archived'])->status);
+    }
+
+    public function test_each_scalar_union_member_keeps_only_the_values_it_accepts(): void
+    {
+        $data = ScalarMembersUnionData::from(['amount' => 5, 'flag' => false, 'on' => true, 'off' => false]);
+
+        $this->assertSame([5.0, false, true, false], [$data->amount, $data->flag, $data->on, $data->off]);
+        $this->assertSame(
+            ['amount.$input', 'flag.$input', 'on', 'off'],
+            array_keys(ScalarMembersUnionData::fromResult(['amount' => '5', 'flag' => 1, 'on' => false, 'off' => true])->errors()),
+        );
     }
 }

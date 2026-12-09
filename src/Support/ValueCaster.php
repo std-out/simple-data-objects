@@ -6,6 +6,7 @@ namespace StdOut\SimpleDataObjects\Support;
 
 use BackedEnum;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
+use StdOut\SimpleDataObjects\Optional;
 use StdOut\SimpleDataObjects\TypedDataCollection;
 use UnitEnum;
 
@@ -16,6 +17,10 @@ final class ValueCaster
 
     public static function cast(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): mixed
     {
+        if ($meta->isOptional && $value instanceof Optional) {
+            return $value;
+        }
+
         try {
             if ($meta->pipes !== []) {
                 $value = PipelineRunner::runOnValue($value, $meta->phpName, $meta->pipes);
@@ -36,7 +41,7 @@ final class ValueCaster
             }
 
             if ($meta->nestedDataClass !== null && $value !== null) {
-                return $value instanceof $meta->nestedDataClass ? $value : $meta->nestedDataClass::from($value);
+                return $value instanceof $meta->nestedDataClass || $meta->acceptsAsScalar($value) ? $value : $meta->nestedDataClass::from($value);
             }
 
             if ($meta->enumClass !== null && $value !== null && ! ($value instanceof UnitEnum)) {
@@ -86,7 +91,7 @@ final class ValueCaster
         return $keys;
     }
 
-    private static function castEnum(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): UnitEnum
+    private static function castEnum(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): mixed
     {
         $enum = null;
 
@@ -100,6 +105,10 @@ final class ValueCaster
                     break;
                 }
             }
+        }
+
+        if ($enum === null && $meta->acceptsAsScalar($value)) {
+            return $value;
         }
 
         return $enum ?? throw DataHydrationException::invalidEnumValue($meta->enumClass, (string) $meta->inputNames[0], $value);

@@ -201,7 +201,11 @@ ProductData::from(['quantity' => '3.5']); // DataHydrationException:
 | `string` | string, int, float, `Stringable` | `true`, arrays, other objects |
 | `bool` | bool, and `"1"`, `"0"`, `"true"`, `"false"`, `"on"`, `"off"`, `"yes"`, `"no"`, `""`, `1`, `0` | `"maybe"`, `2` |
 
-Values of the declared type pass straight to the constructor; conversion runs only when PHP rejects one. Union types (`int|string`) are checked by PHP in strict mode and not converted. For any other conversion, use a [cast](../attributes/cast.md) such as `IntegerCast` or `BooleanCast`.
+Values of the declared type pass straight to the constructor; conversion runs only when PHP rejects one. Union types (`int|string`) are checked by PHP in strict mode and not converted.
+
+A union of a data class or enum with scalar members (`UserData|int`, `Status|string`) keeps a value that a scalar member already accepts, as the constructor would: `42` stays `42` instead of being hydrated into `UserData`. Arrays and objects are still hydrated into the class, and an enum union first tries the enum's cases, so `'active'` becomes `Status::Active` and `'archived'` stays a string.
+
+For any other conversion, use a [cast](../attributes/cast.md) such as `IntegerCast` or `BooleanCast`.
 
 ## Missing Required Fields
 

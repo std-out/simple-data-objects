@@ -793,9 +793,9 @@ final class HydratorCompiler
             : "                    foreach ({$fr}->errors() as \$ek => \$em) {\n"
                 ."                        \$errors[{$prefix}.'.'.\$ek] = \$em;\n"
                 ."                    }\n";
-        $pipe = $param->pipes !== []
-            ? "            {$raw} = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::runOnValue({$raw}, ".var_export($param->phpName, true).", \$p[{$i}]->pipes);\n"
-            : '';
+        $pipe = self::collectingPipe($i, $param, $raw);
+        $keptAsIs = ($param->isOptional ? " || {$raw} instanceof \\StdOut\\SimpleDataObjects\\Optional" : '')
+            .($param->unionScalars !== [] ? " || \$p[{$i}]->acceptsAsScalar({$raw})" : '');
 
         return $fieldBody
             ."    if ({$presence}) {\n"
@@ -804,7 +804,7 @@ final class HydratorCompiler
             .$pipe
             ."            if ({$raw} === null) {\n"
             ."                {$target} = null;\n"
-            ."            } elseif ({$raw} instanceof {$nestedClass}) {\n"
+            ."            } elseif ({$raw} instanceof {$nestedClass}{$keptAsIs}) {\n"
             ."                {$target} = {$raw};\n"
             ."            } else {\n"
             ."                {$fr} = {$nestedClass}::fromResult({$raw});\n"
@@ -820,6 +820,20 @@ final class HydratorCompiler
             ."    } else {\n"
             ."        {$absent}\n"
             ."    }\n";
+    }
+
+    /** An explicit Optional skips the pipes, as it does in ValueCaster::cast(). */
+    private static function collectingPipe(int $i, ParameterMeta $param, string $raw): string
+    {
+        if ($param->pipes === []) {
+            return '';
+        }
+
+        $run = "{$raw} = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::runOnValue({$raw}, ".var_export($param->phpName, true).", \$p[{$i}]->pipes);";
+
+        return $param->isOptional
+            ? "            if (! {$raw} instanceof \\StdOut\\SimpleDataObjects\\Optional) {\n                {$run}\n            }\n"
+            : "            {$run}\n";
     }
 
     private static function buildCollectingCollectionField(int $i, ParameterMeta $param, string $class, string $target): string
@@ -852,8 +866,10 @@ final class HydratorCompiler
                 ."                            \$errors[{$prefix}.'.'.{$idx}.'.'.\$ek] = \$em;\n"
                 ."                        }\n";
         $nullBranch = $param->allowsNull ? 'null' : 'new \\StdOut\\SimpleDataObjects\\TypedDataCollection()';
-        $pipe = $param->pipes !== []
-            ? "            {$raw} = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::runOnValue({$raw}, ".var_export($param->phpName, true).", \$p[{$i}]->pipes);\n"
+        $pipe = self::collectingPipe($i, $param, $raw);
+        $optional = $param->isOptional
+            ? "            } elseif ({$raw} instanceof \\StdOut\\SimpleDataObjects\\Optional) {\n"
+                ."                {$target} = {$raw};\n"
             : '';
 
         return $fieldBody
@@ -863,6 +879,7 @@ final class HydratorCompiler
             .$pipe
             ."            if ({$raw} === null) {\n"
             ."                {$target} = {$nullBranch};\n"
+            .$optional
             ."            } else {\n"
             ."                {$items} = [];\n"
             ."                {$ok} = true;\n"

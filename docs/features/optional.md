@@ -41,7 +41,7 @@ This keeps `from($dto->toArray())` roundtrip-safe: an omitted key re-hydrates ba
 
 ## with() and definedOnly()
 
-`with()` copies a missing field through unchanged, and can explicitly reset a field back to missing:
+`with()` copies a missing field through unchanged, and can explicitly reset a field back to missing, a nested, enum or collection field included:
 
 ```php
 $data->with(name: Optional::missing());
@@ -64,7 +64,7 @@ An `Optional` field infers a `sometimes` presence rule instead of `required`/`nu
 
 ## Nested and collection fields
 
-`Optional` works the same way on a nested `BaseData` or `#[DataCollection]` property — missing resolves to `Optional::missing()`, present hydrates (and validates, via `fromResult()`) normally.
+`Optional` works the same way on a nested `BaseData`, enum or `#[DataCollection]` property — missing resolves to `Optional::missing()`, present hydrates (and validates, via `fromResult()`) normally. An explicit `Optional::missing()` value in the input is kept as missing, without running the field's pipes or casts.
 
 ## Edge cases
 

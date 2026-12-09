@@ -417,6 +417,7 @@ final class ClassMetaFactory
             xmlSource: self::xmlSource($parameter, $phpName, (string) $inputNames[0]),
             isSensitive: $parameter->getAttributes(Sensitive::class) !== [],
             scalarType: self::scalarType($parameter),
+            unionScalars: $nestedDataClass !== null || $enumClass !== null ? self::unionScalars($parameter) : [],
         );
     }
 
@@ -427,6 +428,26 @@ final class ClassMetaFactory
         return $type instanceof \ReflectionNamedType && in_array($type->getName(), ['int', 'float', 'string', 'bool'], true)
             ? $type->getName()
             : null;
+    }
+
+    /** @return list<string> */
+    private static function unionScalars(ReflectionParameter|ReflectionProperty $parameter): array
+    {
+        $type = $parameter->getType();
+
+        if (! $type instanceof \ReflectionUnionType) {
+            return [];
+        }
+
+        $scalars = [];
+
+        foreach ($type->getTypes() as $member) {
+            if ($member instanceof \ReflectionNamedType && in_array($member->getName(), ['int', 'float', 'string', 'bool', 'true', 'false'], true)) {
+                $scalars[] = $member->getName();
+            }
+        }
+
+        return $scalars;
     }
 
     private static function bindCaster(CastsValue $caster, ReflectionParameter|ReflectionProperty $parameter): CastsValue
