@@ -57,6 +57,7 @@ final class XmlStream
         $segments = explode('/', trim($path, '/'));
         $last = count($segments) - 1;
         $level = 0;
+        $dtd = false;
 
         libxml_clear_errors();
 
@@ -79,7 +80,7 @@ final class XmlStream
 
                     if ($level === $last) {
                         $row = $shape[3];
-                        self::fill($xml, $shape, $row);
+                        self::fill($xml, $shape, $row, $dtd);
 
                         // A parse failure mid-element leaves a partial row behind
                         if (self::fatalError() !== null) {
@@ -100,6 +101,8 @@ final class XmlStream
                     }
                 } elseif ($xml->nodeType === XMLReader::END_ELEMENT) {
                     $level--;
+                } elseif ($xml->nodeType === XMLReader::DOC_TYPE) {
+                    $dtd = true;
                 }
 
                 $more = $xml->read();
@@ -129,10 +132,13 @@ final class XmlStream
      * @param  XmlShape  $shape
      * @param  array<string, mixed>  $row
      */
-    private static function fill(XMLReader $xml, array $shape, #[\SensitiveParameter] array &$row): void
+    private static function fill(XMLReader $xml, array $shape, #[\SensitiveParameter] array &$row, bool $dtd): void
     {
+        // libxml expands internal entities in attribute values; only a DOM copy still shows the reference.
+        $element = $dtd && $shape[0] !== [] ? $xml->expand() : null;
+
         foreach ($shape[0] as $attribute => [$key, $type]) {
-            $value = $xml->getAttribute($attribute);
+            $value = $element instanceof \DOMElement ? self::literalAttribute($element, $attribute) : $xml->getAttribute($attribute);
 
             if ($value !== null) {
                 $row[$key] = $type === self::STRING ? $value : self::coerce($value, $type);
@@ -162,7 +168,7 @@ final class XmlStream
                     if ($kind === self::NESTED || $kind === self::NULLABLE_NESTED) {
                         $class = self::$shapes[$spec] ?? self::shape($spec);
                         $row[$key] = $class[3];
-                        self::fill($xml, $class, $row[$key]);
+                        self::fill($xml, $class, $row[$key], $dtd);
 
                         if ($kind === self::NULLABLE_NESTED && $row[$key] === $class[3]) {
                             $row[$key] = null;
@@ -170,7 +176,7 @@ final class XmlStream
                     } elseif ($kind === self::COLLECTION) {
                         $class = self::$shapes[$spec] ?? self::shape($spec);
                         $item = $class[3];
-                        self::fill($xml, $class, $item);
+                        self::fill($xml, $class, $item, $dtd);
                         $row[$key][] = $item;
                     } elseif ($kind === self::LIST) {
                         $row[$key][] = $xml->readString();
@@ -186,6 +192,26 @@ final class XmlStream
                 $more = $xml->read();
             }
         }
+    }
+
+    /** The attribute's value with every entity reference dropped, as element text drops it. */
+    private static function literalAttribute(\DOMElement $element, string $name): ?string
+    {
+        $attribute = $element->getAttributeNode($name);
+
+        if (! $attribute instanceof \DOMAttr) {
+            return null;
+        }
+
+        $value = '';
+
+        foreach ($attribute->childNodes as $part) {
+            if ($part instanceof \DOMText) {
+                $value .= $part->data;
+            }
+        }
+
+        return $value;
     }
 
     private static function coerce(#[\SensitiveParameter] string $value, int $type): mixed

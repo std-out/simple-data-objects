@@ -17,6 +17,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   passphrases of 43–44 base64 characters, such as
   `CorrectHorseBatteryStapleIsMyDatabaseKey123`, that used to pass as
   random keys. Keys made with `random_bytes()` are unaffected.
+- `lazyXml()` drops a DTD entity reference from an attribute value, as it
+  already did from element text, instead of letting libxml expand an
+  internal entity's content into the DTO.
 
 ## [3.0.5] — 2026-12-09
 

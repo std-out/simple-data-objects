@@ -21,6 +21,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlCircleData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlExtrasData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlItemData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\XmlNoteData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlOfferData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlPriceData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\XmlPriority;
@@ -395,5 +396,14 @@ final class XmlStreamTest extends TestCase
         }
 
         $this->assertSame([1, 2, 3], $ids);
+    }
+
+    public function test_dtd_entities_are_dropped_from_attribute_values_too(): void
+    {
+        $this->write('<!DOCTYPE notes [<!ENTITY x "INJECTED">]><notes><note title="A&x;B &amp; C&#65;"><body>A&x;B</body><vendor code="V&x;1"/></note></notes>');
+
+        $note = XmlNoteData::lazyXml($this->file, 'notes/note')->first();
+
+        $this->assertSame(['AB & CA', 'AB', null, 'V1'], [$note->title, $note->body, $note->lang, $note->vendor?->code]);
     }
 }
