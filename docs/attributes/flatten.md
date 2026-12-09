@@ -62,6 +62,24 @@ $customer->toArray();
 
 No `address` key appears in the output — fields are merged into the parent level.
 
+## Nullable or Defaulted
+
+A flattened property has no key of its own, so a `null` value writes nothing to the output, and on input the property is absent when none of the nested class's keys are present:
+
+```php
+#[Flatten]
+public readonly ?AddressData $address = null,
+
+$customer = CustomerData::from(['name' => 'Alice']); // address: null
+$customer->toArray();                               // ['name' => 'Alice']
+```
+
+An absent defaulted property takes its default; an absent nullable one without a default becomes `null`. Once any nested key is present, the nested class is hydrated and reports its own missing fields.
+
+## Pipes
+
+A [`#[Pipe]`](./pipe.md) on a flattened property receives the whole parent input and passes on what the nested class is hydrated from, in `from()`, `fromLazy()`, `fromResult()` and `fromValidatedResult()` alike.
+
 ## Constraints
 
 Cannot combine `#[Flatten]` with `#[Cast]` or `#[DataCollection]` on the same parameter. The nested class must extend `BaseData`.

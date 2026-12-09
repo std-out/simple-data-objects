@@ -73,12 +73,12 @@ class SerializerCompilerTest extends TestCase
         $this->assertSame($first, SerializerCompiler::$serializers[UserData::class]);
     }
 
-    public function test_flatten_of_a_non_data_value_keeps_it_under_its_key_in_every_context(): void
+    public function test_a_null_flattened_value_writes_no_key_in_any_context(): void
     {
         $data = new NullableFlattenData('Alice');
 
-        $this->assertSame(['name' => 'Alice', 'address' => null], $data->toArray());
-        $this->assertSame(['name' => 'Alice', 'address' => null], $data->toArray('admin'));
+        $this->assertSame(['name' => 'Alice'], $data->toArray());
+        $this->assertSame(['name' => 'Alice'], $data->toArray('admin'));
     }
 
     public function test_ignore_if_null_on_an_optional_field_drops_both_null_and_missing(): void

@@ -115,10 +115,9 @@ final class SerializerCompiler
             $body .= "    \$v = \$o->{$param->phpName};\n";
 
             $assign = match (true) {
-                $param->flatten => "if (\$v instanceof \\StdOut\\SimpleDataObjects\\BaseData) {\n"
+                // A null flattened value has no key of its own to write.
+                $param->flatten => "if (\$v !== null) {\n"
                     ."        \$r = \\array_merge(\$r, \$v->toArray({$contextExport}));\n"
-                    ."    } else {\n"
-                    ."        \$r[{$key}] = \\StdOut\\SimpleDataObjects\\Support\\ValueNormalizer::normalize(\$v, {$contextExport});\n"
                     .'    }',
                 $param->caster !== null => "\$r[{$key}] = \$p[{$i}]->caster->set(\$v);",
                 $param->isPlain => "\$r[{$key}] = \$v === null || \\is_scalar(\$v) ? \$v : \\StdOut\\SimpleDataObjects\\Support\\ValueNormalizer::normalize(\$v, {$contextExport});",

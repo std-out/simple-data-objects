@@ -11,6 +11,9 @@ use UnitEnum;
 
 final class ValueCaster
 {
+    /** @var array<string, array<string|int, true>> */
+    private static array $flattenKeys = [];
+
     public static function cast(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): mixed
     {
         try {
@@ -57,6 +60,30 @@ final class ValueCaster
         } catch (\Throwable) {
             throw DataHydrationException::invalidSensitiveValue($class, (string) $meta->inputNames[0]);
         }
+    }
+
+    /**
+     * A nullable or defaulted #[Flatten] property has no key of its own: it
+     * is absent when the input holds none of the nested class's keys.
+     *
+     * @param  array<mixed>  $data
+     */
+    public static function flattenAbsent(ParameterMeta $meta, #[\SensitiveParameter] array $data): bool
+    {
+        return array_intersect_key($data, self::$flattenKeys[$meta->nestedDataClass] ??= self::inputKeys((string) $meta->nestedDataClass)) === [];
+    }
+
+    /** @return array<string|int, true> */
+    private static function inputKeys(string $class): array
+    {
+        $meta = MetadataRegistry::get($class);
+        $keys = $meta->discriminatorField !== null ? [$meta->discriminatorField => true] : [];
+
+        foreach ($meta->parameters as $param) {
+            $keys += $param->flatten ? self::inputKeys((string) $param->nestedDataClass) : array_fill_keys($param->inputNames, true);
+        }
+
+        return $keys;
     }
 
     private static function castEnum(ParameterMeta $meta, #[\SensitiveParameter] mixed $value): UnitEnum

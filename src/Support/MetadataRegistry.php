@@ -12,7 +12,7 @@ final class MetadataRegistry
      */
     private const string FILE_SUFFIX = '.meta.php';
 
-    private const string FORMAT = 'sdo-cache-8';
+    private const string FORMAT = 'sdo-cache-9';
 
     /** @var array<string, ClassMeta> */
     private static array $cache = [];

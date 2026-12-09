@@ -31,6 +31,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   into `null` or the default.
 - `UuidCast` rejects a value with a trailing newline, which its pattern
   let through into the property and the output.
+- `#[TransformKeys('snake')]`, `'camel'`, `'studly'` and `'kebab'`, as the
+  docs show them, are accepted next to the `TransformKeys::*_CASE`
+  constants instead of throwing "Unknown key transform strategy".
+- A class whose output keys collide (a `#[Computed]` key or a
+  `#[MapOutputName]` equal to another property's key) is rejected when its
+  metadata is built, instead of one value silently overwriting the other.
+- A nullable or defaulted `#[Flatten]` property round-trips when it is
+  absent: `null` writes no key, and input holding none of the nested keys
+  gives `null` or the default instead of a missing-field error.
+- `fromResult()` and `fromValidatedResult()` run the `#[Pipe]` of a
+  `#[Flatten]` property, as `from()` and `fromLazy()` do.
+- `fromResult()` rejects a non-iterable `#[DataCollection]` value under the
+  field's key, as `from()` does, instead of casting a string or object to
+  an array or reporting a scalar under `items.0.$input`.
 
 ## [3.0.4] — 2026-12-09
 

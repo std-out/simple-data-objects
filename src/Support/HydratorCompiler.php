@@ -405,9 +405,20 @@ final class HydratorCompiler
 
     private static function flattenRead(int $i, ParameterMeta $param, string $classExport): string
     {
-        return $param->isSensitive
+        $cast = $param->isSensitive
             ? "\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::castSensitive(\$p[{$i}], \$d, {$classExport})"
             : "\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::cast(\$p[{$i}], \$d)";
+
+        if (! $param->allowsNull && ! $param->hasDefault) {
+            return $cast;
+        }
+
+        return "(\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::flattenAbsent(\$p[{$i}], \$d) ? ".self::flattenAbsentValue($i, $param, $classExport)." : {$cast})";
+    }
+
+    private static function flattenAbsentValue(int $i, ParameterMeta $param, string $classExport): string
+    {
+        return $param->hasDefault ? self::defaultRead($i, $param, $classExport) : 'null';
     }
 
     /** Message that replaces every error of a #[Sensitive] field, so its value cannot leak through errors(). */
@@ -712,19 +723,48 @@ final class HydratorCompiler
 
     private static function buildCollectingFlattenField(int $i, ParameterMeta $param, string $class, string $target): string
     {
+        $classExport = var_export($class, true);
         $nestedClass = "\\{$param->nestedDataClass}";
         $fr = "\$fr{$i}";
+        $in = "\$fd{$i}";
+        $key = var_export($param->inputNames[0], true);
         $failure = $param->isSensitive
-            ? '        $errors['.var_export($param->inputNames[0], true).'] = '.self::sensitiveError($param, var_export($class, true)).";\n"
+            ? "        \$errors[{$key}] = ".self::sensitiveError($param, $classExport).";\n"
             : "        foreach ({$fr}->errors() as \$ek => \$em) {\n"
                 ."            \$errors[\$ek] = \$em;\n"
                 ."        }\n";
-
-        return "    {$fr} = {$nestedClass}::fromResult(\$d);\n"
+        $hydrate = "    {$fr} = {$nestedClass}::fromResult({$in});\n"
             ."    if ({$fr}->ok()) {\n"
             ."        {$target} = {$fr}->value();\n"
             ."    } else {\n"
             .$failure
+            ."    }\n";
+
+        if ($param->pipes === []) {
+            $body = "    {$in} = \$d;\n".$hydrate;
+        } else {
+            $pipeError = $param->isSensitive
+                ? self::sensitiveError($param, $classExport)
+                : '\\StdOut\\SimpleDataObjects\\Exceptions\\DataHydrationException::invalidValue('.var_export((string) $param->inputNames[0], true).', $e)->getMessage()';
+            $body = "    try {\n"
+                ."        {$in} = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::runOnValue(\$d, ".var_export($param->phpName, true).", \$p[{$i}]->pipes);\n"
+                ."    } catch (\\Throwable \$e) {\n"
+                ."        {$in} = \$e;\n"
+                ."        \$errors[{$key}] = {$pipeError};\n"
+                ."    }\n"
+                ."    if (! {$in} instanceof \\Throwable) {\n"
+                .$hydrate
+                ."    }\n";
+        }
+
+        if (! $param->allowsNull && ! $param->hasDefault) {
+            return $body;
+        }
+
+        return "    if (\\StdOut\\SimpleDataObjects\\Support\\ValueCaster::flattenAbsent(\$p[{$i}], \$d)) {\n"
+            ."        {$target} = ".self::flattenAbsentValue($i, $param, $classExport).";\n"
+            ."    } else {\n"
+            .$body
             ."    }\n";
     }
 
@@ -826,7 +866,10 @@ final class HydratorCompiler
             ."            } else {\n"
             ."                {$items} = [];\n"
             ."                {$ok} = true;\n"
-            ."                foreach ((\\is_iterable({$raw}) ? {$raw} : (array) {$raw}) as {$idx} => {$item}) {\n"
+            ."                if (! \\is_iterable({$raw})) {\n"
+            .'                    throw \\StdOut\\SimpleDataObjects\\Exceptions\\DataHydrationException::invalidValue('.var_export((string) $param->inputNames[0], true).", new \\InvalidArgumentException('A data collection expects an array, got '.\\get_debug_type({$raw}).'.'));\n"
+            ."                }\n"
+            ."                foreach ({$raw} as {$idx} => {$item}) {\n"
             ."                    if ({$item} instanceof {$itemClass}) {\n"
             ."                        {$items}[] = {$item};\n"
             ."                        continue;\n"
