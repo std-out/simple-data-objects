@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.5] — 2026-12-09
+
 ### Fixed
 - `DateTimeCast` and `DateTimeImmutableCast` always read their own output:
   a value in `outputFormat` is accepted besides `inputFormat`, so
@@ -934,7 +936,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...HEAD
+[3.0.5]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...v3.0.5
 [3.0.4]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/std-out/simple-data-objects/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/std-out/simple-data-objects/compare/v3.0.1...v3.0.2
