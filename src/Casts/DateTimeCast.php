@@ -22,6 +22,11 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
 
     private readonly bool $outputInTimezone;
 
+    private readonly string $parseFormat;
+
+    /** The output format, so the cast always reads what it writes. */
+    private readonly ?string $fallbackParseFormat;
+
     public function __construct(
         private readonly string $outputFormat = DateTimeInterface::ATOM,
         private readonly ?string $inputFormat = null,
@@ -29,6 +34,10 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
     ) {
         $this->timezone = $timezone instanceof DateTimeZone ? $timezone->getName() : $timezone;
         $this->outputInTimezone = DateTimeOutput::readsBackInTimezone($outputFormat);
+        $this->parseFormat = self::zeroingOmittedFields($inputFormat ?? $outputFormat);
+        $this->fallbackParseFormat = $inputFormat === null || $inputFormat === $outputFormat
+            ? null
+            : self::zeroingOmittedFields($outputFormat);
     }
 
     /** @param  array<string, mixed>  $state */
@@ -53,14 +62,19 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
 
         $value = \is_string($value) ? $value : ScalarString::of($value, 'DateTimeCast');
         $tz = $this->resolveTimezone();
+        $dt = DateTime::createFromFormat($this->parseFormat, $value, $tz);
 
-        // The output format is tried too, so the cast always reads what it writes.
-        $dt = $this->inputFormat !== null
-            ? self::parse($this->inputFormat, $value, $tz) ?? self::parse($this->outputFormat, $value, $tz)
-            : self::parse($this->outputFormat, $value, $tz);
-
-        if ($dt !== null) {
+        // PHP rolls a date such as 31/02 over with only a warning.
+        if ($dt !== false && DateTime::getLastErrors() === false) {
             return $dt;
+        }
+
+        if ($this->fallbackParseFormat !== null) {
+            $dt = DateTime::createFromFormat($this->fallbackParseFormat, $value, $tz);
+
+            if ($dt !== false && DateTime::getLastErrors() === false) {
+                return $dt;
+            }
         }
 
         if ($this->inputFormat !== null) {
@@ -76,15 +90,10 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
         }
     }
 
-    /**
-     * Fields the format leaves out are zeroed rather than taken from the
-     * clock, and a date PHP would roll over (31/02) is rejected.
-     */
-    private static function parse(string $format, string $value, ?DateTimeZone $tz): ?DateTime
+    /** Fields the format leaves out are zeroed rather than taken from the clock. */
+    private static function zeroingOmittedFields(string $format): string
     {
-        $dt = DateTime::createFromFormat(strpbrk($format, '!|') === false ? '!'.$format : $format, $value, $tz);
-
-        return $dt === false || (DateTime::getLastErrors() ?: ['warning_count' => 0])['warning_count'] > 0 ? null : $dt;
+        return strpbrk($format, '!|') === false ? '!'.$format : $format;
     }
 
     public function set(#[\SensitiveParameter] mixed $value): ?string

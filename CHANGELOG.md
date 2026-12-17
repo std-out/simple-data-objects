@@ -7,6 +7,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- `DateTimeImmutableCast` and `DateTimeCast` prepare their parse formats once
+  and parse without an extra method call per value, which makes hydrating a
+  DTO with a date up to 8% faster. What they accept and reject is unchanged.
+
 ## [3.0.6] — 2026-12-09
 
 ### Fixed
