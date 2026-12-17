@@ -147,6 +147,8 @@ OrderData::from(['status' => 'bogus', 'priority' => 'High']);
 
 For a fallback value instead of an exception, use [`EnumCast`](../casts/enum.md). `#[Cast(new EnumCast(Status::class))]` on a `?Status` property turns unknown values into `null`, as 2.x did without a cast.
 
+To turn unknown values into `null` on every nullable enum property of a class, put [`#[UnknownEnumAsNull]`](../attributes/unknown-enum-as-null.md) on the class (or on a shared base class). To do it for every class, set `'unknown_enum' => 'null'` in the config, or call `MetadataRegistry::setUnknownEnum('null')` without Laravel. Non-nullable enum properties keep throwing either way.
+
 ## Lazy Hydration
 
 `fromLazy()` returns a native PHP 8.4 **lazy ghost**: a real instance of your class whose hydration runs only when a property is first read. When a request creates many DTOs but only touches some of them, the untouched ones cost almost nothing:

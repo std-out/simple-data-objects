@@ -36,7 +36,7 @@ class UserData extends BaseData
 }
 ```
 
-Use `EnumCast` explicitly when you need a fallback value.
+Use `EnumCast` explicitly when you need a fallback value. To turn unknown values into `null` for many properties at once, see [`#[UnknownEnumAsNull]`](../attributes/unknown-enum-as-null.md) and the `unknown_enum` config option; an `EnumCast` on a property takes precedence over both.
 
 ## With a Fallback
 

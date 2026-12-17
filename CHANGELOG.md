@@ -7,6 +7,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- `#[UnknownEnumAsNull]` class attribute and `unknown_enum` config option
+  (`'throw'` by default, or `'null'`; `MetadataRegistry::setUnknownEnum()`
+  without Laravel). With either one, a non-null value that matches no case
+  of a nullable enum property hydrates `null` instead of throwing.
+  Non-nullable enum properties still throw, an explicit `#[Cast]` wins over
+  both, and the attribute is inherited by subclasses. Nested data classes and
+  `#[DataCollection]` items follow their own class. Changing the config takes
+  effect without clearing the metadata cache.
+
 ### Changed
 - `DateTimeImmutableCast` and `DateTimeCast` prepare their parse formats once
   and parse without an extra method call per value, which makes hydrating a

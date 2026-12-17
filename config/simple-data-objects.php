@@ -54,4 +54,18 @@ return [
     */
     'inject_from_request' => true,
 
+    /*
+    |--------------------------------------------------------------------
+    | Unknown enum values
+    |--------------------------------------------------------------------
+    |
+    | What hydration does with a non-null value that matches no case of a
+    | nullable enum property: 'throw' raises DataHydrationException, 'null'
+    | hydrates null. Non-nullable enum properties always throw, and an
+    | explicit #[Cast] on the property takes precedence. Put
+    | #[UnknownEnumAsNull] on a data class to opt in for that class only.
+    |
+    */
+    'unknown_enum' => 'throw',
+
 ];

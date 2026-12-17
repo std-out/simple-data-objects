@@ -62,6 +62,7 @@ final class ParameterMeta
         public readonly ?string $scalarType = null,
         /** @var list<string> scalar members (int, float, string, bool, true, false) of a union with a data or enum class */
         public readonly array $unionScalars = [],
+        public readonly bool $unknownEnumAsNull = false,
     ) {
         $this->isPlain = $caster === null
             && $nestedDataClass === null
@@ -138,6 +139,7 @@ final class ParameterMeta
             isSensitive: $state['isSensitive'] ?? false,
             scalarType: $state['scalarType'] ?? null,
             unionScalars: $state['unionScalars'] ?? [],
+            unknownEnumAsNull: $state['unknownEnumAsNull'] ?? false,
         );
     }
 }

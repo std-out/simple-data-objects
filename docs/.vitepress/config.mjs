@@ -66,6 +66,7 @@ const attributes = [
       { text: '#[Flatten]', link: '/attributes/flatten' },
       { text: '#[Pipe]', link: '/attributes/pipe' },
       { text: '#[RejectUnknownKeys]', link: '/attributes/reject-unknown-keys' },
+      { text: '#[UnknownEnumAsNull]', link: '/attributes/unknown-enum-as-null' },
     ],
   },
   {

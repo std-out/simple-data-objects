@@ -83,6 +83,7 @@ class MetadataStateDefaultsTest extends TestCase
         $this->assertNull($param->phpType);
         $this->assertNull($param->xmlSource);
         $this->assertFalse($param->isSensitive);
+        $this->assertFalse($param->unknownEnumAsNull);
         $this->assertTrue($param->isPlain);
     }
 
@@ -97,11 +98,12 @@ class MetadataStateDefaultsTest extends TestCase
 
     public function test_parameter_meta_state_values_override_the_defaults(): void
     {
-        $param = ParameterMeta::__set_state(['pipes' => ['P'], 'viaConstructor' => false, 'isOptional' => true] + self::legacyParameterState());
+        $param = ParameterMeta::__set_state(['pipes' => ['P'], 'viaConstructor' => false, 'isOptional' => true, 'unknownEnumAsNull' => true] + self::legacyParameterState());
 
         $this->assertSame(['P'], $param->pipes);
         $this->assertFalse($param->viaConstructor);
         $this->assertTrue($param->isOptional);
+        $this->assertTrue($param->unknownEnumAsNull);
         $this->assertFalse($param->isPlain);
     }
 
@@ -112,5 +114,6 @@ class MetadataStateDefaultsTest extends TestCase
         $this->assertTrue($param->viaConstructor);
         $this->assertFalse($param->isOptional);
         $this->assertFalse($param->isSensitive);
+        $this->assertFalse($param->unknownEnumAsNull);
     }
 }
