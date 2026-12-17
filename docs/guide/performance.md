@@ -12,7 +12,7 @@ breadcrumb: false
       <span class="bm-kicker-rule"></span>
     </div>
     <h1 class="bm-title">50× faster hydration and 60× faster serialization than the field-leading PHP data-object library — without changing how you write DTOs.</h1>
-    <p class="bm-method">Benchmarked against the most popular full-featured data-object library in the PHP/Laravel ecosystem — identical DTO shapes and attributes, inside a fully booted Laravel app with both libraries' caches warmed, 20,000 iterations per scenario after a 2,000-iteration warmup, PHP 8.4. Medians of 7 runs (5 for XML). Absolute numbers vary with hardware; the ratios stay stable across runs.</p>
+    <p class="bm-method">Benchmarked against the most popular full-featured data-object library in the PHP/Laravel ecosystem — identical DTO shapes and attributes, inside a fully booted Laravel app with both libraries' caches warmed, OPcache and tracing JIT on, 20,000 iterations per scenario after a 2,000-iteration warmup, PHP 8.4. Medians of 7 runs (5 for XML). Absolute numbers vary with hardware; the ratios stay stable across runs.</p>
     <div class="bm-stats">
       <div class="bm-stat">
         <div class="bm-stat-value">51×</div>
@@ -227,6 +227,8 @@ breadcrumb: false
       </div>
     </div>
 <div class="bm-prose">
+
+These figures need the [warmed file cache](../features/cache.md#why-it-matters-for-speed), which is off by default. Without it the compiled closures run through `eval()`, where neither OPcache nor JIT applies: flat serialization is about half as fast and flat hydration about a quarter slower.
 
 CPU time per operation follows the same ratios — less CPU burned per request means more headroom per server. The advantage is largest where the object itself is cheap and shrinks as real work (a date cast, twenty nested objects) takes a bigger share of each call. The `from()`/`toArray()` hot paths execute [compiled per-class closures](../features/cache.md), and [`lazyCollection()`](../features/collections.md#lazy-collections) keeps peak memory flat on any dataset size. [`lazyXml()`](../features/xml.md) does the same straight from a file: only the fields the DTO declares are read, so a 100,000-element document adds about 1 MB to the process. The SimpleXML figure is process memory (RSS), not the PHP heap — libxml builds the whole document outside PHP's memory manager, so `memory_get_peak_usage()` reports roughly 10 MB for `lazyXml()` and for the SimpleXML loop alike; only the collected variant shows up in the heap, at about 420 MB.
 

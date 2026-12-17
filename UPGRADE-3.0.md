@@ -114,6 +114,14 @@ unknown value, or validate the value with a rule first. To keep the 2.x
 behaviour for a property, add `#[Cast(new EnumCast(Status::class))]`: it
 turns unknown values into `null`.
 
+Since 3.1, to keep the 2.x behaviour for many classes without a cast on
+every property, put `#[UnknownEnumAsNull]` on the data classes (or on a
+shared base class, since subclasses inherit it), or set
+`'unknown_enum' => 'null'` in `config/simple-data-objects.php`
+(`MetadataRegistry::setUnknownEnum('null')` without Laravel). Both turn
+unknown values of nullable enum properties into `null`; non-nullable ones
+still throw. See [docs/attributes/unknown-enum-as-null.md](docs/attributes/unknown-enum-as-null.md).
+
 ## Casts throw `DataHydrationException`
 
 **2.x:** given a value of the wrong type, several casts raised PHP errors or

@@ -19,6 +19,8 @@ final class MetadataRegistry
 
     private static ?string $storagePath = null;
 
+    private static bool $unknownEnumAsNull = false;
+
     public static function get(string $class): ClassMeta
     {
         return self::$cache[$class] ??= self::load($class);
@@ -27,6 +29,20 @@ final class MetadataRegistry
     public static function setStoragePath(string $path): void
     {
         self::$storagePath = $path !== '' ? rtrim($path, '/') : null;
+    }
+
+    public static function setUnknownEnum(string $mode): void
+    {
+        self::$unknownEnumAsNull = match ($mode) {
+            'throw' => false,
+            'null' => true,
+            default => throw new \InvalidArgumentException("Unknown enum mode '{$mode}': expected 'throw' or 'null'."),
+        };
+    }
+
+    public static function unknownEnumAsNull(): bool
+    {
+        return self::$unknownEnumAsNull;
     }
 
     public static function clearCache(): void

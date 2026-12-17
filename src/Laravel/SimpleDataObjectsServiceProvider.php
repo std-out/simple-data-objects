@@ -45,11 +45,14 @@ final class SimpleDataObjectsServiceProvider extends ServiceProvider
 
         $this->optimizes(optimize: 'sdo:warm', clear: 'sdo:clear');
 
-        $cachePath = $this->app->make('config')->get('simple-data-objects.cache_path');
+        $config = $this->app->make('config');
+        $cachePath = $config->get('simple-data-objects.cache_path');
 
         if ($cachePath !== null) {
             MetadataRegistry::setStoragePath($cachePath);
         }
+
+        MetadataRegistry::setUnknownEnum($config->get('simple-data-objects.unknown_enum', 'throw'));
     }
 
     /**

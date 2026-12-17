@@ -7,10 +7,25 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.1.0] — 2026-12-17
+
+### Added
+- `#[UnknownEnumAsNull]` class attribute and `unknown_enum` config option
+  (`'throw'` by default, or `'null'`; `MetadataRegistry::setUnknownEnum()`
+  without Laravel). With either one, a non-null value that matches no case
+  of a nullable enum property hydrates `null` instead of throwing.
+  Non-nullable enum properties still throw, an explicit `#[Cast]` wins over
+  both, and the attribute is inherited by subclasses. Nested data classes and
+  `#[DataCollection]` items follow their own class. Changing the config takes
+  effect without clearing the metadata cache.
+
 ### Changed
 - `DateTimeImmutableCast` and `DateTimeCast` prepare their parse formats once
   and parse without an extra method call per value, which makes hydrating a
-  DTO with a date up to 8% faster. What they accept and reject is unchanged.
+  DTO with a date about 10% faster. What they accept and reject is unchanged.
+- **Documentation:** the Performance page, README and cache guide state that
+  the published figures need a warmed file cache, which is off by default,
+  and explain why code compiled in memory is slower.
 
 ## [3.0.6] — 2026-12-09
 
@@ -957,7 +972,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.0.6...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/std-out/simple-data-objects/compare/v3.0.6...v3.1.0
 [3.0.6]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...v3.0.6
 [3.0.5]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...v3.0.5
 [3.0.4]: https://github.com/std-out/simple-data-objects/compare/v3.0.3...v3.0.4

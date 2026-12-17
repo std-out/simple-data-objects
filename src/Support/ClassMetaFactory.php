@@ -24,6 +24,7 @@ use StdOut\SimpleDataObjects\Attributes\RejectUnknownKeys;
 use StdOut\SimpleDataObjects\Attributes\Rules;
 use StdOut\SimpleDataObjects\Attributes\Sensitive;
 use StdOut\SimpleDataObjects\Attributes\TransformKeys;
+use StdOut\SimpleDataObjects\Attributes\UnknownEnumAsNull;
 use StdOut\SimpleDataObjects\Attributes\WhenLoaded;
 use StdOut\SimpleDataObjects\Attributes\WrapIn;
 use StdOut\SimpleDataObjects\Attributes\XmlAttribute;
@@ -47,6 +48,7 @@ final class ClassMetaFactory
         $reflection = new ReflectionClass($class);
         $constructor = $reflection->getConstructor();
         $inferRules = $reflection->getAttributes(InferRules::class) !== [];
+        $unknownEnumAsNull = self::declaresUnknownEnumAsNull($reflection);
 
         $transformAttrs = $reflection->getAttributes(TransformKeys::class);
         $strategy = $transformAttrs !== [] ? $transformAttrs[0]->newInstance()->strategy : null;
@@ -81,7 +83,7 @@ final class ClassMetaFactory
         if ($constructor === null) {
             $members = self::publicTypedProperties($reflection, []);
             $params = array_map(
-                static fn (ReflectionProperty $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, viaConstructor: false),
+                static fn (ReflectionProperty $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: false),
                 $members,
             );
 
@@ -103,7 +105,7 @@ final class ClassMetaFactory
         }
 
         $ctorParams = array_map(
-            static fn (ReflectionParameter $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, viaConstructor: true),
+            static fn (ReflectionParameter $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: true),
             $constructor->getParameters(),
         );
 
@@ -114,7 +116,7 @@ final class ClassMetaFactory
         $extraProps = self::publicTypedProperties($reflection, $ctorNames);
 
         $extraParams = array_map(
-            static fn (ReflectionProperty $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, viaConstructor: false),
+            static fn (ReflectionProperty $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: false),
             $extraProps,
         );
 
@@ -134,6 +136,18 @@ final class ClassMetaFactory
             wrapIn: $wrapIn,
             computed: $computed,
         );
+    }
+
+    /** @param  ReflectionClass<object>  $reflection */
+    private static function declaresUnknownEnumAsNull(ReflectionClass $reflection): bool
+    {
+        for ($r = $reflection; $r !== false; $r = $r->getParentClass()) {
+            if ($r->getAttributes(UnknownEnumAsNull::class) !== []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -303,7 +317,7 @@ final class ClassMetaFactory
         ));
     }
 
-    private static function buildParam(ReflectionParameter|ReflectionProperty $parameter, ?string $strategy, bool $inferRules, bool $viaConstructor): ParameterMeta
+    private static function buildParam(ReflectionParameter|ReflectionProperty $parameter, ?string $strategy, bool $inferRules, bool $unknownEnumAsNull, bool $viaConstructor): ParameterMeta
     {
         $phpName = $parameter->getName();
         $hasDefault = $parameter instanceof ReflectionParameter
@@ -422,6 +436,7 @@ final class ClassMetaFactory
             isSensitive: $parameter->getAttributes(Sensitive::class) !== [],
             scalarType: self::scalarType($parameter),
             unionScalars: $unionScalars,
+            unknownEnumAsNull: $unknownEnumAsNull && $enumClass !== null && $allowsNull && $castAttrs === [],
         );
     }
 

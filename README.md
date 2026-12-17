@@ -47,6 +47,8 @@ Benchmarked against **[spatie/laravel-data](https://github.com/spatie/laravel-da
 
 ¹ `benchmark:xml` in the same benchmark app, one process per scenario, median of 3 runs: `lazyXml()` against a hand-written `XMLReader` loop feeding spatie/laravel-data, which has no XML support of its own.
 
+These figures are for a [warmed file cache](https://std-out.github.io/simple-data-objects/features/cache) with OPcache and tracing JIT on. The file cache is off by default; without it flat serialization is about half as fast.
+
 Absolute numbers vary with hardware; the ratios stay stable across runs. CPU time per operation follows the same ratios — less CPU burned per request means more headroom per server. Streaming a large import with `lazyCollection()` keeps memory flat regardless of row count — the win there is architectural (no full materialization), not a per-row memory difference from spatie/laravel-data, which also streams comparably once both sides are measured on equal footing.
 
 Don't take the numbers on faith — **[run the benchmarks yourself](https://github.com/std-out/simple-data-objects-benchmark)**: clone the companion repo, `make bench`, or swap in your own payload shapes.
@@ -317,6 +319,7 @@ export interface OrderData {
 | `#[DataCollection(ItemData::class)]` | property | typed collection of DTOs |
 | `#[Discriminator('type', ['card' => CardData::class])]` | abstract class | polymorphic hydration — `from()` picks the subclass by field value |
 | `#[WrapIn('data')]` | class | wrap `toResponse()`'s payload under a key |
+| `#[UnknownEnumAsNull]` | class (inherited) | unknown values of nullable enum properties hydrate `null` instead of throwing; `'unknown_enum' => 'null'` in config does it for every class |
 | `#[XmlAttribute]` / `#[XmlElement('name')]` / `#[XmlText]` | property | where `lazyXml()` reads the property from: an XML attribute, a differently named child element, or the element's text |
 
 ## Built-in Casts

@@ -4,11 +4,11 @@
 
 The first time a DTO class is hydrated, the library uses PHP Reflection to read its constructor parameters and attributes. The result is stored as a `ClassMeta` object in a static in-memory cache (`MetadataRegistry`).
 
-For subsequent calls in the **same PHP process**, reflection is skipped entirely. This covers long-running runtimes like **Laravel Octane**, **Swoole**, and **RoadRunner** with zero extra configuration.
+For subsequent calls in the **same PHP process**, reflection is skipped entirely. This covers long-running runtimes like **Laravel Octane**, **Swoole**, and **RoadRunner** with zero extra configuration, but the [file cache](#why-it-matters-for-speed) makes them faster too.
 
 On top of the metadata, `from()` and `toArray()` compile a **specialized closure per class** on first use (kept in memory for the process): plain properties become direct array reads/writes, and only properties with casts, enums, nested DTOs, or pipes go through the richer runtime path. Behavior is identical to the metadata-driven path — this is purely an execution-speed optimization.
 
-## File-based Cache (PHP-FPM)
+## File-based Cache
 
 In traditional PHP-FPM environments, each request starts a fresh process. Enable the file cache to persist metadata between requests:
 
@@ -19,6 +19,17 @@ MetadataRegistry::setStoragePath('/path/to/cache/dir');
 ```
 
 On first access, a PHP file is written for each class. Subsequent requests `require` this file — opcache compiles and retains it — **no reflection happens at all**.
+
+### Why it matters for speed
+
+Without a cache file the compiled closures are created with `eval()`. OPcache does not optimize such code and JIT never compiles it. The same closures loaded from a warmed file get both. Measured on PHP 8.4 with tracing JIT, the file cache makes flat serialization about 2× faster and flat hydration about 1.3× faster, on top of skipping reflection and compilation at startup.
+
+Two conditions have to hold:
+
+- **The process loads the file instead of building the class itself.** A process that builds a class keeps the `eval()` version until it exits, even though it also wrote the file. Run `sdo-warm` as a separate step before starting long-running workers (Octane, Swoole, RoadRunner, queues), and never from inside the process you want to be fast.
+- **OPcache is on.** CLI workers also need `opcache.enable_cli=1`. OPcache skips files modified less than `opcache.file_update_protection` seconds (2 by default) before the process or request started.
+
+JIT is a separate PHP setting (`opcache.jit=tracing` with a non-zero `opcache.jit_buffer_size`).
 
 ### Cache File Format
 

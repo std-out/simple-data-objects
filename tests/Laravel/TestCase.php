@@ -40,6 +40,7 @@ abstract class TestCase extends BaseTestCase
         // tests elsewhere in the suite. Tests that write real cache files
         // are responsible for removing their own temp directory.
         MetadataRegistry::setStoragePath('');
+        MetadataRegistry::setUnknownEnum('throw');
         MetadataRegistry::flush();
 
         parent::tearDown();

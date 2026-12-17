@@ -111,6 +111,10 @@ final class ValueCaster
             return $value;
         }
 
-        return $enum ?? throw DataHydrationException::invalidEnumValue($meta->enumClass, (string) $meta->inputNames[0], $value);
+        if ($enum !== null || $meta->unknownEnumAsNull || ($meta->allowsNull && MetadataRegistry::unknownEnumAsNull())) {
+            return $enum;
+        }
+
+        throw DataHydrationException::invalidEnumValue($meta->enumClass, (string) $meta->inputNames[0], $value);
     }
 }

@@ -7,6 +7,7 @@ namespace StdOut\SimpleDataObjects\Tests;
 use Illuminate\Support\Facades\Artisan;
 use StdOut\SimpleDataObjects\Laravel\SimpleDataObjectsServiceProvider;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StrictOrderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 use StdOut\SimpleDataObjects\Tests\Laravel\TestCase;
 
@@ -40,6 +41,18 @@ class ServiceProviderTest extends TestCase
         $this->assertTrue(config('simple-data-objects.inject_from_request'));
         $this->assertSame([app_path('Data')], config('simple-data-objects.paths'));
         $this->assertNull(config('simple-data-objects.cache_path'));
+        $this->assertSame('throw', config('simple-data-objects.unknown_enum'));
+        $this->assertFalse(MetadataRegistry::unknownEnumAsNull());
+    }
+
+    public function test_boot_applies_configured_unknown_enum_mode(): void
+    {
+        config(['simple-data-objects.unknown_enum' => 'null']);
+
+        (new SimpleDataObjectsServiceProvider($this->app))->boot();
+
+        $this->assertTrue(MetadataRegistry::unknownEnumAsNull());
+        $this->assertNull(StrictOrderData::from(['status' => 'refunded'])->status);
     }
 
     public function test_sdo_warm_fails_without_a_cache_path(): void
