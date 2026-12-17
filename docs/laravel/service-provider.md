@@ -35,7 +35,7 @@ return [
 ];
 ```
 
-Setting `cache_path` also makes the provider call `MetadataRegistry::setStoragePath()` for you in `boot()` — you no longer need to do this by hand in your own `AppServiceProvider`. Likewise, `unknown_enum` is applied through `MetadataRegistry::setUnknownEnum()`; see [`#[UnknownEnumAsNull]`](../attributes/unknown-enum-as-null.md).
+Setting `cache_path` also makes the provider call `MetadataRegistry::setStoragePath()` for you in `boot()` — you no longer need to do this by hand in your own `AppServiceProvider`. Set it in production: with `null`, every process compiles its hydrators through `eval()`, which [OPcache and JIT cannot speed up](../features/cache.md#why-it-matters-for-speed). Likewise, `unknown_enum` is applied through `MetadataRegistry::setUnknownEnum()`; see [`#[UnknownEnumAsNull]`](../attributes/unknown-enum-as-null.md).
 
 ## Controller Injection
 
