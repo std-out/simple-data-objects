@@ -4,6 +4,7 @@
 
 | Version | Supported |
 | ------- | --------- |
+| 3.x     | ✅        |
 | 2.x     | ✅        |
 | < 2.0   | ❌        |
 
@@ -36,8 +37,9 @@ gh attestation verify simple-data-objects-vX.Y.Z.tar.gz --repo std-out/simple-da
 
 Two parts of the codebase carry explicit security invariants:
 
-- **`EncryptedCast`** — XSalsa20-Poly1305 via libsodium (nonce handling, key
-  derivation, ciphertext format).
+- **`EncryptedCast`** — XChaCha20-Poly1305 with a keyring, XSalsa20-Poly1305
+  with a single key, both via libsodium (nonce handling, key derivation,
+  ciphertext format).
 - **Metadata cache (`.meta.php` files)** — executable PHP loaded from the
   cache directory; writes are atomic and guarded by an exportability check.
 
