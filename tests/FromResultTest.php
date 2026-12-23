@@ -19,8 +19,13 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\CardPaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ChargeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CollectingEdgeCasesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ConstructAssertData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\EchoingPipeData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\EchoingValuePipeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\HybridChargeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\HybridData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\HybridPipedTagsData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\HybridSensitivePinData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\HybridTagsData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredEnumData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredNestedNoRulesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NoConstructorData;
@@ -555,5 +560,52 @@ class FromResultTest extends TestCase
     public function test_a_failed_class_pipe_skips_the_extra_properties_of_a_hybrid_class(): void
     {
         $this->assertSame(['$pipeline'], array_keys(ThrowingPipeHybridData::fromResult(['id' => 'x'])->errors()));
+    }
+
+    public function test_a_failing_extra_property_assignment_is_collected_under_its_input_name(): void
+    {
+        $data = ['name' => 'n', 'labels' => 'oops', 'notes' => 5];
+        $errors = [
+            'labels' => 'Cannot assign string to property '.HybridTagsData::class.'::$tags of type array',
+            'notes' => 'Cannot assign int to property '.HybridTagsData::class.'::$notes of type array',
+        ];
+
+        $this->assertSame($errors, HybridTagsData::fromResult($data)->errors());
+        $this->assertSame($errors, HybridTagsData::fromValidatedResult($data)->errors());
+        $this->assertSame(['a'], HybridTagsData::fromResult(['name' => 'n', 'labels' => ['a']])->value()->tags);
+    }
+
+    public function test_a_failing_extra_property_assignment_is_collected_after_class_pipes_ran(): void
+    {
+        $data = ['name' => ' n ', 'tags' => 'oops'];
+        $errors = ['tags' => 'Cannot assign string to property '.HybridPipedTagsData::class.'::$tags of type array'];
+
+        $this->assertSame($errors, HybridPipedTagsData::fromResult($data)->errors());
+        $this->assertSame($errors, HybridPipedTagsData::fromValidatedResult($data)->errors());
+        $this->assertSame('n', HybridPipedTagsData::fromValidatedResult(['name' => ' n ', 'tags' => []])->value()->name);
+    }
+
+    public function test_a_failing_sensitive_extra_property_assignment_does_not_echo_the_value(): void
+    {
+        $data = ['name' => 'n', 'card_pin' => 'secret-4242'];
+        $errors = ['card_pin' => "Invalid value for sensitive field 'card_pin' of ".HybridSensitivePinData::class.'.'];
+
+        $this->assertSame($errors, HybridSensitivePinData::fromResult($data)->errors());
+        $this->assertSame($errors, HybridSensitivePinData::fromValidatedResult($data)->errors());
+        $this->assertSame('4242', HybridSensitivePinData::fromResult(['name' => 'n', 'card_pin' => '4242'])->value()->pin);
+    }
+
+    public function test_pipe_failure_messages_have_control_characters_escaped(): void
+    {
+        $this->assertSame(['$pipeline' => 'Rejected a\nb'], EchoingPipeData::fromResult(['name' => "a\nb"])->errors());
+        $this->assertSame(['$pipeline' => 'Rejected a\nb'], EchoingPipeData::fromValidatedResult(['name' => "a\nb"])->errors());
+
+        $data = ['name' => "a\nb", 'address' => "c\nd", 'addresses' => "e\nf"];
+
+        $this->assertSame(
+            ['name' => "Invalid value for field 'name': Rejected a\\nb", 'address' => 'Rejected c\nd', 'addresses' => 'Rejected e\nf'],
+            EchoingValuePipeData::fromResult($data)->errors(),
+        );
+        $this->assertSame(['name' => 'Rejected a\nb'], EchoingValuePipeData::fromValidatedResult(['name' => "a\nb"])->errors());
     }
 }

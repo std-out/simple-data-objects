@@ -18,6 +18,7 @@ use StdOut\SimpleDataObjects\Laravel\DataObjectCast;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableAddressData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableItemData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ChargeData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ConstructorHelperData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\HybridChargeData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderWithMoneyData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderWithUuidData;
@@ -72,6 +73,8 @@ class StackTraceRedactionTest extends TestCase
         yield 'constructor throws' => [static fn () => ChargeData::from(['pan' => $pan, 'amount' => -1, 'cvv' => '123'])];
         yield 'inherited constructor, extra properties' => [static fn () => HybridChargeData::from(['pan' => $pan, 'amount' => -1])];
         yield 'constructor throws in fromLazy' => [static fn () => ChargeData::fromLazy(['pan' => $pan, 'amount' => -1])->amount];
+        yield 'constructor helper throws' => [static fn () => ConstructorHelperData::from(['pan' => $pan])];
+        yield 'constructor helper throws in fromLazy' => [static fn () => ConstructorHelperData::fromLazy(['pan' => $pan])->pan];
         yield 'constructor throws in with' => [static fn () => ChargeData::from(['pan' => $pan, 'amount' => 1])->with(amount: -1)];
     }
 
@@ -148,5 +151,20 @@ class StackTraceRedactionTest extends TestCase
         }
 
         return is_scalar($value) && str_contains((string) $value, self::PAN);
+    }
+
+    public function test_frames_outside_the_constructor_keep_their_arguments(): void
+    {
+        $caller = static fn (string $marker): ConstructorHelperData => ConstructorHelperData::from(['pan' => self::PAN]);
+
+        try {
+            $caller('visible');
+            $this->fail('Expected the constructor to throw.');
+        } catch (\LogicException $e) {
+            $arguments = array_column($e->getTrace(), 'args');
+
+            $this->assertContains(['visible'], $arguments);
+            $this->assertContainsOnlyInstancesOf(\SensitiveParameterValue::class, $arguments[0]);
+        }
     }
 }

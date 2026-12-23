@@ -120,4 +120,42 @@ class PanMaskingTest extends TestCase
         $this->assertStringContainsString(self::MASKED, $result->errors()['type']);
         $this->assertStringNotContainsString(self::PAN, $result->errors()['type']);
     }
+
+    public function test_for_value_caps_the_value_on_a_character_boundary(): void
+    {
+        $this->assertSame(str_repeat('a', 100), Redactor::forValue(str_repeat('a', 100)));
+        $this->assertSame(str_repeat('a', 100).'…', Redactor::forValue(str_repeat('a', 101)));
+        $this->assertSame('a'.str_repeat('é', 49).'…', Redactor::forValue('a'.str_repeat('é', 60)));
+        $this->assertSame('a\nb', Redactor::forValue("a\nb"));
+    }
+
+    public function test_for_value_masks_a_card_number_crossing_the_cap(): void
+    {
+        $this->assertSame(str_repeat('x', 90).'**********…', Redactor::forValue(str_repeat('x', 90).self::PAN));
+    }
+
+    public function test_messages_cap_rejected_values(): void
+    {
+        $value = str_repeat('x', 5000);
+        $shown = str_repeat('x', 100).'…';
+
+        $this->assertStringContainsString("'{$shown}'", DataHydrationException::invalidEnumValue(Status::class, 'status', $value)->getMessage());
+        $this->assertStringContainsString("'{$shown}'", DataHydrationException::unresolvedDiscriminator('C', 'type', $value)->getMessage());
+        $this->assertSame("Unknown key ['{$shown}'] for X.", DataHydrationException::unknownKeys('X', [$value])->getMessage());
+
+        $rejected = [
+            [static fn () => (new UuidCast)->get($value), "\"{$shown}\" is not a valid RFC 4122 UUID."],
+            [static fn () => (new MoneyCast('USD'))->get($value), "\"{$shown}\" is not a valid decimal amount."],
+            [static fn () => (new MoneyCast('USD'))->get(['amount' => 1, 'currency' => $value]), "Expected currency \"USD\", got \"{$shown}\"."],
+        ];
+
+        foreach ($rejected as [$call, $message]) {
+            try {
+                $call();
+                $this->fail('Expected InvalidArgumentException.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertSame($message, $e->getMessage());
+            }
+        }
+    }
 }

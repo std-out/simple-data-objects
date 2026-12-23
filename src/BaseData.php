@@ -528,7 +528,7 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
         $encryptions = EncryptedCast::$encryptions;
 
         return $this->toArray() === $other->toArray()
-            || (EncryptedCast::$encryptions !== $encryptions && EncryptedCast::comparingPlaintext(fn (): bool => $this->toArray() === $other->toArray()));
+            || (EncryptedCast::$encryptions !== $encryptions && SerializerCompiler::comparable($this) === SerializerCompiler::comparable($other));
     }
 
     /** @return array<string, array{0: mixed, 1: mixed}> */
@@ -537,38 +537,14 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
         $encryptions = EncryptedCast::$encryptions;
         $a = $this->toArray();
         $b = $other->toArray();
-
-        if (EncryptedCast::$encryptions !== $encryptions) {
-            return self::diffPlaintext($a, $b, ...EncryptedCast::comparingPlaintext(fn (): array => [$this->toArray(), $other->toArray()]));
-        }
+        [$comparableA, $comparableB] = EncryptedCast::$encryptions === $encryptions
+            ? [$a, $b]
+            : [SerializerCompiler::comparable($this), SerializerCompiler::comparable($other)];
 
         $result = [];
 
         foreach (array_keys($a + $b) as $key) {
-            $aVal = $a[$key] ?? null;
-            $bVal = $b[$key] ?? null;
-
-            if ($aVal !== $bVal) {
-                $result[$key] = [$aVal, $bVal];
-            }
-        }
-
-        return $result;
-    }
-
-    /**
-     * @param  array<string, mixed>  $a
-     * @param  array<string, mixed>  $b
-     * @param  array<string, mixed>  $plainA
-     * @param  array<string, mixed>  $plainB
-     * @return array<string, array{0: mixed, 1: mixed}>
-     */
-    private static function diffPlaintext(array $a, array $b, array $plainA, array $plainB): array
-    {
-        $result = [];
-
-        foreach (array_keys($a + $b) as $key) {
-            if (($plainA[$key] ?? null) !== ($plainB[$key] ?? null)) {
+            if (($comparableA[$key] ?? null) !== ($comparableB[$key] ?? null)) {
                 $result[$key] = [$a[$key] ?? null, $b[$key] ?? null];
             }
         }

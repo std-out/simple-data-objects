@@ -579,6 +579,8 @@ final class HydratorCompiler
                 $extraFields = "    if (\$pipelineOk) {\n{$extraFields}    }\n";
             }
 
+            $extraAssignments = self::buildCollectingExtraAssignments($class, $meta);
+
             return <<<PHP
             static function (#[\\SensitiveParameter] array \$d) use (\$p, \$pipes): {$resultClass} {
                 \$errors = [];
@@ -591,10 +593,7 @@ final class HydratorCompiler
                 } catch (\\Throwable \$e) {
                     return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
                 }
-                foreach (\$x as \$name => \$value) {
-                    \$o->{\$name} = \$value;
-                }
-                return {$resultClass}::success(\$o);
+            {$extraAssignments}    return \$errors === [] ? {$resultClass}::success(\$o) : {$resultClass}::failure(\$errors);
             }
             PHP;
         }
@@ -612,6 +611,30 @@ final class HydratorCompiler
             }
         }
         PHP;
+    }
+
+    private static function buildCollectingExtraAssignments(string $class, ClassMeta $meta): string
+    {
+        $classExport = var_export($class, true);
+        $body = '';
+
+        foreach ($meta->parameters as $param) {
+            if ($param->viaConstructor) {
+                continue;
+            }
+
+            $error = $param->isSensitive
+                ? self::sensitiveError($param, $classExport)
+                : '\\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError($e)';
+
+            $body .= "    try {\n"
+                ."        \$o->{$param->phpName} = \$x[".var_export($param->phpName, true)."];\n"
+                ."    } catch (\\Throwable \$e) {\n"
+                .'        $errors['.var_export($param->inputNames[0], true)."] = {$error};\n"
+                ."    }\n";
+        }
+
+        return $body;
     }
 
     /** Non-blocking counterpart of buildUnknownKeysCheck(): records '$unknown' instead of throwing. */
@@ -645,7 +668,7 @@ final class HydratorCompiler
             ."    try {\n"
             ."        \$d = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::run(\$d, {$classExport}, \$pipes);\n"
             ."    } catch (\\Throwable \$e) {\n"
-            ."        \$errors['\$pipeline'] = \$e->getMessage();\n"
+            ."        \$errors['\$pipeline'] = \\StdOut\\SimpleDataObjects\\Support\\Redactor::forMessage(\$e->getMessage());\n"
             ."        \$pipelineOk = false;\n"
             ."    }\n";
     }
@@ -794,7 +817,7 @@ final class HydratorCompiler
 
         $raw = "\$raw{$i}";
         $fr = "\$fr{$i}";
-        $caught = $param->isSensitive ? self::sensitiveError($param, $classExport) : '$e->getMessage()';
+        $caught = $param->isSensitive ? self::sensitiveError($param, $classExport) : '\\StdOut\\SimpleDataObjects\\Support\\Redactor::forMessage($e->getMessage())';
         $failure = $param->isSensitive
             ? "                    \$errors[{$missingKey}] = {$caught};\n"
             : "                    foreach ({$fr}->errors() as \$ek => \$em) {\n"
@@ -866,7 +889,7 @@ final class HydratorCompiler
         $idx = "\$idx{$i}";
         $item = "\$item{$i}";
         $ir = "\$ir{$i}";
-        $caught = $param->isSensitive ? self::sensitiveError($param, $classExport) : '$e->getMessage()';
+        $caught = $param->isSensitive ? self::sensitiveError($param, $classExport) : '\\StdOut\\SimpleDataObjects\\Support\\Redactor::forMessage($e->getMessage())';
         $failure = $param->isSensitive
             ? "                        \$errors[{$missingKey}] = {$caught};\n"
             : "                        foreach ({$ir}->errors() as \$ek => \$em) {\n"

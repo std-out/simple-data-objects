@@ -28,6 +28,7 @@ new DateTimeCast(
     outputFormat: 'Y-m-d',          // format used by toArray() / set()
     inputFormat:  null,             // format to parse input; null = auto-detect
     timezone:     'UTC',            // string or DateTimeZone, null = system default
+    strict:       false,            // true = accept only the formats above
 )
 ```
 
@@ -36,6 +37,7 @@ new DateTimeCast(
 | `$outputFormat` | `string` | required | PHP date format string for serialization |
 | `$inputFormat` | `?string` | `null` | PHP date format to parse input; `null` tries the output format, then `new DateTime(...)` (flexible) |
 | `$timezone` | `DateTimeZone\|string\|null` | `null` | Timezone for parsed values |
+| `$strict` | `bool` | `false` | Accept only `$inputFormat` and `$outputFormat`, never the flexible `new DateTime(...)` parser |
 
 ## Examples
 
@@ -54,9 +56,20 @@ new DateTimeCast(
 #[Cast(new DateTimeCast('Y-m-d H:i:s', timezone: 'Europe/Kyiv'))]
 ```
 
+## Untrusted Input
+
+Without an `inputFormat` the cast falls back to PHP's free-form parser, which also accepts relative expressions: `'tomorrow'`, `'+10 years'`, `'@1700000000'`. For a value that comes from a client, such as an expiry or payment date, pass `strict: true`:
+
+```php
+#[Cast(new DateTimeImmutableCast('Y-m-d', strict: true))]
+// '2025-06-15' is accepted; 'tomorrow' and '+10 years' throw InvalidArgumentException.
+```
+
+An `inputFormat` already limits the cast to its formats, so `strict` changes nothing next to it.
+
 ## Null Handling
 
-Returns `null` if the input is `null`. Throws `InvalidArgumentException` if the input is non-null but unparseable.
+Returns `null` if the input is `null`. Throws `InvalidArgumentException` if the input is non-null but unparseable. An empty or whitespace-only string is never a date and is rejected as well; up to 3.1.0 it hydrated to the current time. To read it as `null`, add [`NullifyEmptyStringValuePipe`](../features/pipes.md).
 
 ## Parsing Rules
 

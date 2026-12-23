@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Tests;
 
+use Illuminate\Database\Eloquent\Model;
 use PHPUnit\Framework\TestCase;
-use StdOut\SimpleDataObjects\Casts\EncryptedCast;
+use StdOut\SimpleDataObjects\Laravel\DataCollectionCast;
+use StdOut\SimpleDataObjects\Laravel\DataObjectCast;
+use StdOut\SimpleDataObjects\Tests\Fixtures\EncryptedAuditedData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\EncryptedGraphData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\KeyringCardData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SecretData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserDataSubclass;
 
@@ -141,25 +146,73 @@ class EqualsDiffTest extends TestCase
         $this->assertSame([], $a->diff(new KeyringCardData('4111111111111111', 'ALICE')));
     }
 
-    public function test_plaintext_comparison_mode_is_scoped_and_restored(): void
+    public function test_serializing_another_object_during_a_comparison_still_encrypts(): void
     {
-        $cast = new EncryptedCast('TU/pBcXXXWPceeZh0Zt76EgWHOl78yIlUaMoRPQZeME=');
+        $a = new EncryptedAuditedData('abc');
+        $b = new EncryptedAuditedData('abc');
+        $model = $this->createMock(Model::class);
 
-        $inner = EncryptedCast::comparingPlaintext(static function () use ($cast): array {
-            $nested = EncryptedCast::comparingPlaintext(static fn (): ?string => $cast->set('x'));
+        EncryptedAuditedData::$audited = [];
 
-            return [$nested, $cast->set('y')];
-        });
+        $this->assertTrue($a->equals($b));
+        $this->assertSame([], $a->diff($b));
+        $this->assertTrue((new DataObjectCast(EncryptedAuditedData::class))->compare($model, 'secret', $a, $b));
+        $this->assertTrue((new DataCollectionCast(EncryptedAuditedData::class))->compare($model, 'secrets', [$a], [$b]));
 
-        $this->assertSame(['x', 'y'], $inner);
-        $this->assertNotSame('z', $cast->set('z'));
+        $this->assertCount(16, EncryptedAuditedData::$audited);
 
-        try {
-            EncryptedCast::comparingPlaintext(static fn () => throw new \RuntimeException('boom'));
-        } catch (\RuntimeException) {
+        foreach (EncryptedAuditedData::$audited as $token) {
+            $this->assertStringNotContainsString('audited-secret', $token);
+            $this->assertSame('audited-secret', SecretData::from(['token' => $token])->token);
+        }
+    }
+
+    private static function graph(string $flat = 'a', string $nested = 'b', string $item = 'c', string $history = 'd', ?string $archived = 'e'): EncryptedGraphData
+    {
+        return new EncryptedGraphData(
+            'label',
+            new SecretData($flat),
+            new SecretData($nested),
+            SecretData::collection([['token' => new SecretData($item)->toArray()['token']]]),
+            ['previous' => [new SecretData($history)], 'status' => Status::Active],
+            $archived === null ? null : new SecretData($archived),
+        );
+    }
+
+    public function test_equals_and_diff_reach_encrypted_fields_of_nested_objects(): void
+    {
+        $graph = self::graph();
+
+        $this->assertTrue($graph->equals(self::graph()));
+        $this->assertSame([], $graph->diff(self::graph()));
+
+        $changes = [
+            'token' => self::graph(flat: 'x'),
+            'nested' => self::graph(nested: 'x'),
+            'items' => self::graph(item: 'x'),
+            'history' => self::graph(history: 'x'),
+        ];
+
+        foreach ($changes as $key => $changed) {
+            $this->assertFalse($graph->equals($changed));
+            $this->assertSame([$key], array_keys($graph->diff($changed)));
         }
 
-        $this->assertNotSame('z', $cast->set('z'));
+        $diff = $graph->diff($changes['nested'])['nested'];
+
+        $this->assertSame(['b', 'x'], array_map(static fn (array $secret): string => SecretData::from($secret)->token, $diff));
+        $this->assertNotContains(['token' => 'b'], $diff);
+    }
+
+    public function test_a_hidden_encrypted_field_is_compared_only_in_its_context(): void
+    {
+        $model = $this->createMock(Model::class);
+        $changed = self::graph(archived: 'x');
+
+        $this->assertTrue(self::graph()->equals($changed));
+        $this->assertTrue((new DataObjectCast(EncryptedGraphData::class, 'other'))->compare($model, 'graph', self::graph(), $changed));
+        $this->assertFalse((new DataObjectCast(EncryptedGraphData::class, 'storage'))->compare($model, 'graph', self::graph(), $changed));
+        $this->assertTrue((new DataObjectCast(EncryptedGraphData::class, 'storage'))->compare($model, 'graph', self::graph(), self::graph()));
     }
 
     public function test_equals_returns_false_for_different_classes_with_identical_output(): void

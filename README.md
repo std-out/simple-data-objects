@@ -319,6 +319,7 @@ export interface OrderData {
 | `#[DataCollection(ItemData::class)]` | property | typed collection of DTOs |
 | `#[Discriminator('type', ['card' => CardData::class])]` | abstract class | polymorphic hydration — `from()` picks the subclass by field value |
 | `#[WrapIn('data')]` | class | wrap `toResponse()`'s payload under a key |
+| `#[RejectUnknownKeys]` | class (inherited) | throw when the input contains a key the class doesn't recognize |
 | `#[UnknownEnumAsNull]` | class (inherited) | unknown values of nullable enum properties hydrate `null` instead of throwing; `'unknown_enum' => 'null'` in config does it for every class |
 | `#[XmlAttribute]` / `#[XmlElement('name')]` / `#[XmlText]` | property | where `lazyXml()` reads the property from: an XML attribute, a differently named child element, or the element's text |
 

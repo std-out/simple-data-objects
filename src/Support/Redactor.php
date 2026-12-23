@@ -8,6 +8,8 @@ final class Redactor
 {
     public const string REDACTED = '[redacted]';
 
+    private const int MAX_VALUE_BYTES = 100;
+
     private const string PAN_PATTERN = '/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/';
 
     public static function maskPan(#[\SensitiveParameter] string $value): string
@@ -24,6 +26,15 @@ final class Redactor
         return addcslashes(self::maskPan($value), "\0..\37\177");
     }
 
+    public static function forValue(#[\SensitiveParameter] string $value): string
+    {
+        return self::forMessage(
+            strlen($value) > self::MAX_VALUE_BYTES
+                ? mb_strcut(self::maskPan($value), 0, self::MAX_VALUE_BYTES, 'UTF-8').'…'
+                : $value,
+        );
+    }
+
     public static function forConstructorError(\Throwable $e): string
     {
         return self::forMessage((string) preg_replace('/, called in .+? on line \d+$/s', '', $e->getMessage()));
@@ -37,13 +48,18 @@ final class Redactor
             /** @var list<array<string, mixed>> $trace */
             $trace = $property->getValue($current);
 
-            foreach ($trace as $i => $frame) {
-                if (($frame['function'] ?? null) === '__construct'
-                    && isset($frame['class'], $frame['args'])
-                    && is_a($class, (string) $frame['class'], true)) {
+            $constructor = array_find_key(
+                array_reverse($trace, true),
+                static fn (array $frame): bool => ($frame['function'] ?? null) === '__construct'
+                    && isset($frame['class'])
+                    && is_a($class, (string) $frame['class'], true),
+            );
+
+            for ($i = $constructor ?? -1; $i >= 0; $i--) {
+                if (isset($trace[$i]['args'])) {
                     $trace[$i]['args'] = array_map(
                         static fn (mixed $arg): \SensitiveParameterValue => $arg instanceof \SensitiveParameterValue ? $arg : new \SensitiveParameterValue($arg),
-                        (array) $frame['args'],
+                        (array) $trace[$i]['args'],
                     );
                 }
             }

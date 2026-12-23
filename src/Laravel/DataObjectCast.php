@@ -8,6 +8,7 @@ use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 use StdOut\SimpleDataObjects\BaseData;
 use StdOut\SimpleDataObjects\Casts\EncryptedCast;
+use StdOut\SimpleDataObjects\Support\SerializerCompiler;
 
 /**
  * @implements CastsAttributes<BaseData, BaseData|array<mixed>|string>
@@ -48,7 +49,14 @@ final class DataObjectCast implements CastsAttributes
         $first = $this->dataClass::from($firstValue);
         $second = $this->dataClass::from($secondValue);
 
-        return $first::class === $second::class
-            && EncryptedCast::sameIgnoringNonces(fn (): bool => $first->toArray($this->context) === $second->toArray($this->context));
+        if ($first::class !== $second::class) {
+            return false;
+        }
+
+        $encryptions = EncryptedCast::$encryptions;
+
+        return $first->toArray($this->context) === $second->toArray($this->context)
+            || (EncryptedCast::$encryptions !== $encryptions
+                && SerializerCompiler::comparable($first, $this->context) === SerializerCompiler::comparable($second, $this->context));
     }
 }
