@@ -377,4 +377,77 @@ class CastsTest extends TestCase
 
         (new DateTimeCast('Y-m-d'))->get('garbage');
     }
+
+    /** @return iterable<string, array{class-string<DateTimeCast|DateTimeImmutableCast>}> */
+    public static function dateCasts(): iterable
+    {
+        yield 'DateTimeCast' => [DateTimeCast::class];
+        yield 'DateTimeImmutableCast' => [DateTimeImmutableCast::class];
+    }
+
+    /** @param  class-string<DateTimeCast|DateTimeImmutableCast>  $cast */
+    #[DataProvider('dateCasts')]
+    public function test_date_casts_reject_a_blank_string(string $cast): void
+    {
+        foreach ([new $cast, new $cast('Y-m-d', 'd/m/Y'), new $cast(strict: true)] as $instance) {
+            foreach (['', '   ', "\t\n"] as $value) {
+                $this->assertRejects($instance, $value);
+            }
+        }
+    }
+
+    /** @param  class-string<DateTimeCast|DateTimeImmutableCast>  $cast */
+    #[DataProvider('dateCasts')]
+    public function test_strict_date_casts_accept_only_their_formats(string $cast): void
+    {
+        $strict = new $cast('Y-m-d', strict: true);
+
+        foreach (['tomorrow', '+10 years', '@1700000000', '2025-06-15T12:00:00Z'] as $value) {
+            $this->assertInstanceOf(DateTimeInterface::class, (new $cast('Y-m-d'))->get($value));
+            $this->assertRejects($strict, $value, 'Cannot parse "'.$value.'" using format "Y-m-d".');
+        }
+
+        $this->assertSame('2025-06-15', $strict->set($strict->get('2025-06-15')));
+
+        $withInputFormat = new $cast('Y-m-d', 'd/m/Y', strict: true);
+
+        $this->assertSame('2025-06-15', $withInputFormat->set($withInputFormat->get('15/06/2025')));
+        $this->assertSame('2025-06-15', $withInputFormat->set($withInputFormat->get('2025-06-15')));
+        $this->assertRejects($withInputFormat, 'tomorrow', 'Cannot parse "tomorrow" using format "d/m/Y".');
+    }
+
+    /** @param  class-string<DateTimeCast|DateTimeImmutableCast>  $cast */
+    #[DataProvider('dateCasts')]
+    public function test_strict_survives_the_file_cache_and_defaults_to_false(string $cast): void
+    {
+        $this->assertRejects(eval('return '.var_export(new $cast('Y-m-d', strict: true), true).';'), 'tomorrow');
+
+        $restored = $cast::__set_state(['outputFormat' => 'Y-m-d', 'inputFormat' => null, 'timezone' => null]);
+
+        $this->assertInstanceOf(DateTimeInterface::class, $restored->get('tomorrow'));
+    }
+
+    /** @param  class-string<DateTimeCast|DateTimeImmutableCast>  $cast */
+    #[DataProvider('dateCasts')]
+    public function test_date_cast_messages_cap_the_rejected_value(string $cast): void
+    {
+        $value = str_repeat('x', 5000);
+        $shown = str_repeat('x', 100).'…';
+
+        $this->assertRejects(new $cast, $value, "Cannot parse \"{$shown}\" as a date.");
+        $this->assertRejects(new $cast('Y-m-d', 'd/m/Y'), $value, "Cannot parse \"{$shown}\" using format \"d/m/Y\".");
+    }
+
+    private function assertRejects(CastsValue $cast, string $value, ?string $message = null): void
+    {
+        try {
+            $cast->get($value);
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame($message ?? $e->getMessage(), $e->getMessage());
+
+            return;
+        }
+
+        $this->fail("Expected '{$value}' to be rejected.");
+    }
 }

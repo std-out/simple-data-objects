@@ -67,6 +67,8 @@ $a->diff($b);
 
 `EncryptedCast` produces a fresh ciphertext on every `toArray()`, so `equals()` and `diff()` compare those fields by their decrypted value: two objects holding the same card number are equal. `diff()` still reports a changed encrypted field with its ciphertexts, never the plaintext. The Eloquent cast (`IsEloquentCastable`) uses the same comparison, so saving a model whose data object didn't change doesn't rewrite the column.
 
+This applies to fields cast with `EncryptedCast` itself, at any nesting depth. A custom cast that wraps `EncryptedCast`, or a `#[Computed]` method that returns ciphertext, produces a new value every time and always compares as different.
+
 `#[Hidden]` fields are not part of `toArray()` and are ignored by both methods.
 
 ## Use Cases

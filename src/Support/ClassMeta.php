@@ -149,7 +149,7 @@ final class ClassMeta
         try {
             $data = PipelineRunner::run($data, $class, $this->pipes);
         } catch (\Throwable $e) {
-            return [$data, ['$pipeline' => $e->getMessage()]];
+            return [$data, ['$pipeline' => Redactor::forMessage($e->getMessage())]];
         }
 
         $errors = [];
@@ -169,7 +169,7 @@ final class ClassMeta
                 } catch (\Throwable $e) {
                     $errors[$param->inputNames[0]] = $param->isSensitive
                         ? DataHydrationException::invalidSensitiveValue($class, (string) $param->inputNames[0])->getMessage()
-                        : $e->getMessage();
+                        : Redactor::forMessage($e->getMessage());
                 }
 
                 break;

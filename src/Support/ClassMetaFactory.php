@@ -31,6 +31,7 @@ use StdOut\SimpleDataObjects\Attributes\XmlAttribute;
 use StdOut\SimpleDataObjects\Attributes\XmlElement;
 use StdOut\SimpleDataObjects\Attributes\XmlText;
 use StdOut\SimpleDataObjects\Concerns\HasSensitiveFields;
+use StdOut\SimpleDataObjects\Concerns\WireableData;
 use StdOut\SimpleDataObjects\Contracts\BindsToField;
 use StdOut\SimpleDataObjects\Contracts\CastsValue;
 use StdOut\SimpleDataObjects\Contracts\DataObject;
@@ -48,7 +49,7 @@ final class ClassMetaFactory
         $reflection = new ReflectionClass($class);
         $constructor = $reflection->getConstructor();
         $inferRules = $reflection->getAttributes(InferRules::class) !== [];
-        $unknownEnumAsNull = self::declaresUnknownEnumAsNull($reflection);
+        $unknownEnumAsNull = self::declaresInherited($reflection, UnknownEnumAsNull::class);
 
         $transformAttrs = $reflection->getAttributes(TransformKeys::class);
         $strategy = $transformAttrs !== [] ? $transformAttrs[0]->newInstance()->strategy : null;
@@ -64,7 +65,7 @@ final class ClassMetaFactory
             );
         }
 
-        $rejectUnknownKeys = $reflection->getAttributes(RejectUnknownKeys::class) !== [];
+        $rejectUnknownKeys = self::declaresInherited($reflection, RejectUnknownKeys::class);
 
         $wrapAttrs = $reflection->getAttributes(WrapIn::class);
         $wrapIn = $wrapAttrs !== [] ? $wrapAttrs[0]->newInstance()->key : null;
@@ -89,6 +90,7 @@ final class ClassMetaFactory
 
             self::assertNoFlattenWithRejectUnknownKeys($class, $params, $rejectUnknownKeys);
             self::assertSensitiveFieldsProtected($reflection, $params);
+            self::assertSensitiveFieldsNotWired($class, $params);
             self::assertDistinctOutputKeys($class, $params, $computed);
 
             return new ClassMeta(
@@ -124,6 +126,7 @@ final class ClassMetaFactory
 
         self::assertNoFlattenWithRejectUnknownKeys($class, $allParams, $rejectUnknownKeys);
         self::assertSensitiveFieldsProtected($reflection, $allParams);
+        self::assertSensitiveFieldsNotWired($class, $allParams);
         self::assertDistinctOutputKeys($class, $allParams, $computed);
 
         return new ClassMeta(
@@ -138,11 +141,14 @@ final class ClassMetaFactory
         );
     }
 
-    /** @param  ReflectionClass<object>  $reflection */
-    private static function declaresUnknownEnumAsNull(ReflectionClass $reflection): bool
+    /**
+     * @param  ReflectionClass<object>  $reflection
+     * @param  class-string  $attribute
+     */
+    private static function declaresInherited(ReflectionClass $reflection, string $attribute): bool
     {
         for ($r = $reflection; $r !== false; $r = $r->getParentClass()) {
-            if ($r->getAttributes(UnknownEnumAsNull::class) !== []) {
+            if ($r->getAttributes($attribute) !== []) {
                 return true;
             }
         }
@@ -169,6 +175,18 @@ final class ClassMetaFactory
         throw new \InvalidArgumentException(
             "{$reflection->name}: #[Sensitive] fields require `use ".HasSensitiveFields::class.';` so serialize() and var_dump() cannot expose them.',
         );
+    }
+
+    /** @param  list<ParameterMeta>  $params */
+    private static function assertSensitiveFieldsNotWired(string $class, array $params): void
+    {
+        $exposed = array_find($params, static fn (ParameterMeta $p): bool => $p->isSensitive && ! $p->isHidden);
+
+        if ($exposed !== null && in_array(WireableData::class, class_uses_recursive($class), true)) {
+            throw new \InvalidArgumentException(
+                "{$class}: #[Sensitive] field '{$exposed->phpName}' would be readable in the browser through the Livewire snapshot — add #[Hidden] to it or drop the ".WireableData::class.' trait.',
+            );
+        }
     }
 
     /**

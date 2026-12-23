@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use StdOut\SimpleDataObjects\BaseData;
 use StdOut\SimpleDataObjects\Casts\EncryptedCast;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
+use StdOut\SimpleDataObjects\Support\ValueNormalizer;
 use StdOut\SimpleDataObjects\TypedDataCollection;
 
 /**
@@ -63,13 +64,13 @@ final class DataCollectionCast implements CastsAttributes
             return false;
         }
 
-        $toArrays = static fn (TypedDataCollection $items): array => $items
-            ->map(static fn (BaseData $item): array => $item->toArray())
-            ->all();
-
         $first = $this->get($model, $key, $firstValue, []);
         $second = $this->get($model, $key, $secondValue, []);
 
-        return EncryptedCast::sameIgnoringNonces(static fn (): bool => $toArrays($first) === $toArrays($second));
+        $encryptions = EncryptedCast::$encryptions;
+
+        return ValueNormalizer::normalize($first) === ValueNormalizer::normalize($second)
+            || (EncryptedCast::$encryptions !== $encryptions
+                && ValueNormalizer::normalizeComparable($first) === ValueNormalizer::normalizeComparable($second));
     }
 }

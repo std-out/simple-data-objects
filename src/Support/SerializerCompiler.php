@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Support;
 
 use Closure;
+use StdOut\SimpleDataObjects\BaseData;
+use StdOut\SimpleDataObjects\Casts\EncryptedCast;
 
 /**
  * Compiles a specialized toArray() closure per data class. Hidden parameters
@@ -41,6 +43,9 @@ final class SerializerCompiler
     /** @var array<class-string, Closure(object, string): array<string, mixed>> */
     private static array $undeclaredContextSerializers = [];
 
+    /** @var array<class-string, array<string, Closure(object, ?string): array<string, mixed>>> */
+    private static array $comparableSerializers = [];
+
     /** @param class-string $class */
     public static function compile(string $class, ?string $context = null): Closure
     {
@@ -75,11 +80,38 @@ final class SerializerCompiler
         return $fn;
     }
 
+    /**
+     * @internal
+     *
+     * @return array<string, mixed>
+     */
+    public static function comparable(BaseData $data, ?string $context = null): array
+    {
+        $class = $data::class;
+        $meta = MetadataRegistry::get($class);
+        $declared = $context !== null && self::declaresContext($meta, $context) ? $context : null;
+
+        return (self::$comparableSerializers[$class][var_export($declared, true)] ??= self::compileComparable($class, $meta, $declared))($data, $context);
+    }
+
+    /**
+     * @param  class-string  $class
+     * @return Closure(object, ?string): array<string, mixed>
+     */
+    private static function compileComparable(string $class, ClassMeta $meta, ?string $context): Closure
+    {
+        $p = $meta->parameters;
+
+        /** @var Closure(object, ?string): array<string, mixed> */
+        return Closure::bind(eval('declare(strict_types=1); return '.self::generate($class, $meta, $context, true, true).';'), null, $class);
+    }
+
     public static function flush(): void
     {
         self::$serializers = [];
         self::$contextualSerializers = [];
         self::$undeclaredContextSerializers = [];
+        self::$comparableSerializers = [];
     }
 
     private static function declaresContext(ClassMeta $meta, string $context): bool
@@ -100,10 +132,18 @@ final class SerializerCompiler
      *
      * @internal also used by MetadataRegistry to persist compiled code
      */
-    public static function generate(string $class, ClassMeta $meta, ?string $context = null, bool $contextual = false): string
+    public static function generate(string $class, ClassMeta $meta, ?string $context = null, bool $contextual = false, bool $comparable = false): string
     {
         $contextExport = $contextual ? '$context' : var_export($context, true);
-        $signature = $contextual ? "\\{$class} \$o, string \$context" : "\\{$class} \$o";
+        $signature = match (true) {
+            $comparable => "\\{$class} \$o, ?string \$context",
+            $contextual => "\\{$class} \$o, string \$context",
+            default => "\\{$class} \$o",
+        };
+        $normalize = '\\StdOut\\SimpleDataObjects\\Support\\ValueNormalizer::'.($comparable ? 'normalizeComparable' : 'normalize');
+        $flattened = $comparable
+            ? "\\StdOut\\SimpleDataObjects\\Support\\SerializerCompiler::comparable(\$v, {$contextExport})"
+            : "\$v->toArray({$contextExport})";
         $body = '';
 
         foreach ($meta->parameters as $i => $param) {
@@ -117,11 +157,12 @@ final class SerializerCompiler
             $assign = match (true) {
                 // A null flattened value has no key of its own to write.
                 $param->flatten => "if (\$v !== null) {\n"
-                    ."        \$r = \\array_merge(\$r, \$v->toArray({$contextExport}));\n"
+                    ."        \$r = \\array_merge(\$r, {$flattened});\n"
                     .'    }',
+                $comparable && $param->caster instanceof EncryptedCast => "\$r[{$key}] = \$v === null ? null : (string) \$v;",
                 $param->caster !== null => "\$r[{$key}] = \$p[{$i}]->caster->set(\$v);",
-                $param->isPlain => "\$r[{$key}] = \$v === null || \\is_scalar(\$v) ? \$v : \\StdOut\\SimpleDataObjects\\Support\\ValueNormalizer::normalize(\$v, {$contextExport});",
-                default => "\$r[{$key}] = \\StdOut\\SimpleDataObjects\\Support\\ValueNormalizer::normalize(\$v, {$contextExport});",
+                $param->isPlain => "\$r[{$key}] = \$v === null || \\is_scalar(\$v) ? \$v : {$normalize}(\$v, {$contextExport});",
+                default => "\$r[{$key}] = {$normalize}(\$v, {$contextExport});",
             };
 
             $body .= match (true) {
@@ -134,7 +175,7 @@ final class SerializerCompiler
 
         foreach ($meta->computed as $method => $key) {
             $keyExport = var_export($key, true);
-            $body .= "    \$r[{$keyExport}] = \\StdOut\\SimpleDataObjects\\Support\\ValueNormalizer::normalize(\$o->{$method}(), {$contextExport});\n";
+            $body .= "    \$r[{$keyExport}] = {$normalize}(\$o->{$method}(), {$contextExport});\n";
         }
 
         return <<<PHP

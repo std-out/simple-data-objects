@@ -55,4 +55,22 @@ final class ValueNormalizer
 
         return $value;
     }
+
+    public static function normalizeComparable(#[\SensitiveParameter] mixed $value, ?string $context = null): mixed
+    {
+        if ($value instanceof BaseData) {
+            return SerializerCompiler::comparable($value, $context);
+        }
+
+        if ($value instanceof Collection || is_array($value)) {
+            $items = [];
+            foreach ($value as $key => $item) {
+                $items[$key] = self::normalizeComparable($item, $context);
+            }
+
+            return $items;
+        }
+
+        return self::normalize($value, $context);
+    }
 }

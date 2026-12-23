@@ -35,6 +35,7 @@ class CardData extends BaseData
 | `serialize()` | Throws `LogicException` while a sensitive field is not `null`, so the value cannot reach a queue, cache or session in plaintext |
 | `var_dump()` / `print_r()` | Shows `[redacted]` instead of the value |
 | `toArray()` / `toJson()` | Unchanged — add `#[Hidden]` to exclude the field |
+| Livewire snapshot | A class using [`WireableData`](../laravel/livewire.md) must also mark the field `#[Hidden]`; otherwise it throws `InvalidArgumentException` when its metadata is built |
 
 ```php
 $card = CardData::from(['holder' => 'Alice', 'pan' => '4111111111111111', 'brand' => 'visa']);
@@ -62,11 +63,11 @@ To queue a job that needs the card, pass an identifier (or a token from your pay
   It requires `symfony/var-dumper` (installed with Laravel) and changes nothing until you call it.
 - `var_export()` has no hook and always shows the value.
 - A field without a cast, enum or nested type goes to the constructor as-is; a wrong type raises PHP's `TypeError`, which names the type, never the value.
-- Every entry point (`from*()`, `tryFrom()`, `validate()`, `with()`, `collection()`), the compiled hydrators, pipes, casts and the Eloquent casts mark their input `#[\SensitiveParameter]`, so with `zend.exception_ignore_args=Off` stack traces show `Object(SensitiveParameterValue)` instead of the input. The data class constructor is your code, so the library cannot mark it: when the constructor rejects its arguments — a `TypeError` for a wrong type, or an exception your own checks throw — the library wraps that frame's arguments in `SensitiveParameterValue` before the exception leaves `from()`, `fromLazy()` or `with()`. The exception's type, message, line and `getPrevious()` chain are unchanged. Helpers the constructor calls are still your frames: mark their parameters `#[\SensitiveParameter]`. Your own casts and pipes need the same attribute on their `$value` / `$data` parameter. Keep `zend.exception_ignore_args=On` in production anyway: it also covers application frames.
+- Every entry point (`from*()`, `tryFrom()`, `validate()`, `with()`, `collection()`), the compiled hydrators, pipes, casts and the Eloquent casts mark their input `#[\SensitiveParameter]`, so with `zend.exception_ignore_args=Off` stack traces show `Object(SensitiveParameterValue)` instead of the input. The data class constructor is your code, so the library cannot mark it: when the constructor rejects its arguments — a `TypeError` for a wrong type, or an exception your own checks throw — the library wraps the arguments of that frame, and of every function the constructor called, in `SensitiveParameterValue` before the exception leaves `from()`, `fromLazy()` or `with()`. The exception's type, message, line and `getPrevious()` chain are unchanged. Your own casts and pipes need the same attribute on their `$value` / `$data` parameter. Keep `zend.exception_ignore_args=On` in production anyway: it also covers application frames.
 
 ## PAN masking
 
-Independently of `#[Sensitive]`, every message built by the library — unknown keys, rejected enum and discriminator values, `UuidCast`, `MoneyCast`, `DateTimeCast` and `DateTimeImmutableCast` — and every entry of `HydrationResult::errors()` masks digit sequences that look like a card number (13–19 digits, optionally separated by spaces or dashes), keeping only the last four:
+Independently of `#[Sensitive]`, every message built by the library — unknown keys, rejected enum and discriminator values, `UuidCast`, `MoneyCast`, `DateTimeCast` and `DateTimeImmutableCast` — and every entry of `HydrationResult::errors()` masks digit sequences that look like a card number (13–19 digits, optionally separated by spaces or dashes), keeping only the last four. A rejected value longer than 100 bytes is cut:
 
 ```
 Unknown discriminator value '************1111' in field 'type' for PaymentMethodData.

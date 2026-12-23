@@ -93,7 +93,7 @@ final class MoneyCast implements CastsValue, ProvidesJsonSchema
         $amount = trim($amount);
 
         if (! preg_match('/^[+-]?+(?:\d++\.?+\d*+|\.\d++)$/', $amount)) {
-            throw new InvalidArgumentException('"'.Redactor::forMessage($amount).'" is not a valid decimal amount.');
+            throw new InvalidArgumentException('"'.Redactor::forValue($amount).'" is not a valid decimal amount.');
         }
 
         $negative = $amount[0] === '-';
@@ -130,7 +130,7 @@ final class MoneyCast implements CastsValue, ProvidesJsonSchema
     {
         if ($currency !== $this->currency) {
             throw new InvalidArgumentException(
-                "Expected currency \"{$this->currency}\", got \"{$currency}\".",
+                "Expected currency \"{$this->currency}\", got \"".Redactor::forValue($currency).'".',
             );
         }
     }

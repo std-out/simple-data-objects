@@ -7,6 +7,49 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.2.0] — 2026-12-23
+
+### Added
+- `strict` parameter (last, `false` by default) on `DateTimeCast` and
+  `DateTimeImmutableCast`. With `strict: true` only the declared formats are
+  accepted, never PHP's free-form parser, so `'tomorrow'`, `'+10 years'` and
+  `'@1700000000'` are rejected. Recommended for untrusted input.
+
+### Changed
+- **Behaviour change:** `#[RejectUnknownKeys]` is inherited by subclasses,
+  like `#[UnknownEnumAsNull]`. A subclass of a strict class used to accept
+  unknown keys silently; it now rejects them, and combining it with
+  `#[Flatten]` or `#[Discriminator]` is an error there too.
+- **Behaviour change:** `DateTimeCast` and `DateTimeImmutableCast` reject an
+  empty or whitespace-only string with `InvalidArgumentException` instead of
+  returning the current time.
+- **Behaviour change:** a class that uses `WireableData` and has a
+  `#[Sensitive]` field without `#[Hidden]` throws `InvalidArgumentException`
+  when its metadata is built, because the Livewire snapshot is readable in
+  the browser.
+- The metadata cache format is `sdo-cache-10`; older files are rebuilt, so a
+  subclass cached before `#[RejectUnknownKeys]` was inherited does not stay
+  lenient.
+
+### Security
+- `fromResult()` and `fromValidatedResult()` no longer throw a `TypeError`
+  when an extra property of a hybrid class rejects its value. The failure is
+  reported under the field's input name, without the value for a
+  `#[Sensitive]` field.
+- `EncryptedCast::set()` always encrypts. `equals()`, `diff()` and the
+  Eloquent casts used to switch encryption off for the whole process while
+  they compared, so another object serialized at that moment was written in
+  plaintext. A custom cast that wraps `EncryptedCast`, or a `#[Computed]`
+  method that returns ciphertext, now always compares as different.
+- Rejected values are cut to 100 bytes in exception messages, and at most 20
+  unknown keys are listed (`$unknownKeys` still holds all of them). The date
+  casts no longer repeat PHP's own parser message, and a wrong `MoneyCast`
+  currency is masked and escaped like other values.
+- Control characters in the messages of failed pipes are escaped in
+  `HydrationResult::errors()`.
+- When a data class constructor throws, the arguments of the functions it
+  called are redacted in the stack trace too, not only its own.
+
 ## [3.1.0] — 2026-12-17
 
 ### Added
@@ -972,7 +1015,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/std-out/simple-data-objects/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/std-out/simple-data-objects/compare/v3.0.6...v3.1.0
 [3.0.6]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...v3.0.6
 [3.0.5]: https://github.com/std-out/simple-data-objects/compare/v3.0.4...v3.0.5

@@ -29,7 +29,7 @@ final class UuidCast implements CastsValue, ProvidesJsonSchema
         $uuid = \is_string($value) ? $value : ScalarString::of($value, 'UuidCast');
 
         if (! preg_match(self::PATTERN, $uuid)) {
-            throw new InvalidArgumentException('"'.Redactor::forMessage($uuid).'" is not a valid RFC 4122 UUID.');
+            throw new InvalidArgumentException('"'.Redactor::forValue($uuid).'" is not a valid RFC 4122 UUID.');
         }
 
         return strtolower($uuid);

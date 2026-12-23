@@ -44,8 +44,6 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
 
     private string $associatedData;
 
-    private static bool $comparingPlaintext = false;
-
     /** @internal */
     public static int $encryptions = 0;
 
@@ -157,10 +155,6 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
             throw new InvalidArgumentException('EncryptedCast can only encrypt scalar or Stringable values, got '.get_debug_type($value).'.');
         }
 
-        if (self::$comparingPlaintext) {
-            return (string) $value;
-        }
-
         self::$encryptions++;
 
         if ($this->keyring !== null) {
@@ -171,38 +165,6 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
         $ciphertext = sodium_crypto_secretbox((string) $value, $nonce, $this->secretKey->getValue());
 
         return sodium_bin2base64($nonce.$ciphertext, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-    }
-
-    /**
-     * @internal
-     *
-     * @template T
-     *
-     * @param  \Closure(): T  $compare
-     * @return T
-     */
-    public static function comparingPlaintext(\Closure $compare): mixed
-    {
-        $previous = self::$comparingPlaintext;
-        self::$comparingPlaintext = true;
-
-        try {
-            return $compare();
-        } finally {
-            self::$comparingPlaintext = $previous;
-        }
-    }
-
-    /**
-     * @internal
-     *
-     * @param  \Closure(): bool  $compare
-     */
-    public static function sameIgnoringNonces(\Closure $compare): bool
-    {
-        $encryptions = self::$encryptions;
-
-        return $compare() || (self::$encryptions !== $encryptions && self::comparingPlaintext($compare));
     }
 
     public function needsReencryption(string $value): bool
@@ -256,7 +218,7 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
 
         [, $keyId, $payload] = $parts;
         $key = $this->keyring->getValue()[$keyId]
-            ?? throw new RuntimeException("Unknown encryption key id '".Redactor::forMessage($keyId)."'.");
+            ?? throw new RuntimeException("Unknown encryption key id '".Redactor::forValue($keyId)."'.");
 
         try {
             $decoded = sodium_base642bin($payload, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
@@ -304,7 +266,7 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
             $keyId = (string) $keyId;
 
             if (preg_match(self::KEY_ID_PATTERN, $keyId) !== 1) {
-                throw new InvalidArgumentException("Key id '".Redactor::forMessage($keyId)."' of {$keyring} must match [A-Za-z0-9_-]{1,32}.");
+                throw new InvalidArgumentException("Key id '".Redactor::forValue($keyId)."' of {$keyring} must match [A-Za-z0-9_-]{1,32}.");
             }
 
             $keys[$keyId] = sodium_crypto_kdf_derive_from_key(
@@ -318,7 +280,7 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
         $current = $source->currentKeyId();
 
         if (! isset($keys[$current])) {
-            throw new InvalidArgumentException("Current key id '".Redactor::forMessage($current)."' is not among the keys of {$keyring}.");
+            throw new InvalidArgumentException("Current key id '".Redactor::forValue($current)."' is not among the keys of {$keyring}.");
         }
 
         return [$keys, $current];

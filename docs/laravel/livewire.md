@@ -54,6 +54,28 @@ class Counter extends Component
 }
 ```
 
+## Sensitive Fields
+
+Livewire sends the result of `toLivewire()` to the browser as part of the component snapshot. The snapshot is signed, not encrypted, so anyone can read it. A class that uses `WireableData` (directly or through a parent) and has a [`#[Sensitive]`](../attributes/sensitive.md) field must also mark that field [`#[Hidden]`](../attributes/hidden.md); otherwise it throws `InvalidArgumentException` when its metadata is built:
+
+```php
+class CardData extends BaseData implements \Livewire\Wireable
+{
+    use HasSensitiveFields;
+    use WireableData;
+
+    public function __construct(
+        public readonly string $holder,
+        #[Sensitive, Hidden]
+        public readonly ?string $pan = null,
+    ) {}
+}
+```
+
+A hidden field is not in the snapshot, so it does not survive the round trip: give it a default or make it nullable, and load the value on the server when you need it. `#[Hidden(except: [...])]` counts as hidden, because `toLivewire()` passes no context.
+
+Only the class's own fields are checked. A nested data object is written to the snapshot with its own `toArray()`, so hide its sensitive fields as well.
+
 ## Combining with Laravel Integration
 
 `WireableData` and [`HasLaravelIntegration`](./index.md) are independent traits — use either, both, or neither on a given class:

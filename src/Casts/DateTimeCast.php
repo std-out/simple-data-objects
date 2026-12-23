@@ -31,6 +31,7 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
         private readonly string $outputFormat = DateTimeInterface::ATOM,
         private readonly ?string $inputFormat = null,
         DateTimeZone|string|null $timezone = null,
+        private readonly bool $strict = false,
     ) {
         $this->timezone = $timezone instanceof DateTimeZone ? $timezone->getName() : $timezone;
         $this->outputInTimezone = DateTimeOutput::readsBackInTimezone($outputFormat);
@@ -43,7 +44,7 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
     /** @param  array<string, mixed>  $state */
     public static function __set_state(array $state): self
     {
-        return new self($state['outputFormat'], $state['inputFormat'], $state['timezone']);
+        return new self($state['outputFormat'], $state['inputFormat'], $state['timezone'], $state['strict'] ?? false);
     }
 
     public function get(#[\SensitiveParameter] mixed $value): ?DateTime
@@ -77,16 +78,20 @@ final class DateTimeCast implements CastsValue, ProvidesJsonSchema
             }
         }
 
-        if ($this->inputFormat !== null) {
+        if ($this->strict || $this->inputFormat !== null) {
             throw new InvalidArgumentException(
-                'Cannot parse "'.Redactor::forMessage($value)."\" using format \"{$this->inputFormat}\".",
+                'Cannot parse "'.Redactor::forValue($value).'" using format "'.($this->inputFormat ?? $this->outputFormat).'".',
             );
+        }
+
+        if (trim($value) === '') {
+            throw new InvalidArgumentException('An empty string is not a date.');
         }
 
         try {
             return new DateTime($value, $tz);
-        } catch (DateMalformedStringException $e) {
-            throw new InvalidArgumentException(Redactor::forMessage($e->getMessage()));
+        } catch (DateMalformedStringException) {
+            throw new InvalidArgumentException('Cannot parse "'.Redactor::forValue($value).'" as a date.');
         }
     }
 

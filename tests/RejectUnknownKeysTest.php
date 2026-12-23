@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\ClassMetaFactory;
@@ -12,9 +13,13 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\RejectUnknownKeysDiscriminatorData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\RejectUnknownKeysFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\StrictAliasedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\StrictHybridData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StrictInheritedDiscriminatorData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StrictInheritedFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\StrictNoConstructorData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\StrictSnakeCasedData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StrictUserChildData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\StrictUserData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\StrictUserGrandchildData;
 
 class RejectUnknownKeysTest extends TestCase
 {
@@ -241,5 +246,80 @@ class RejectUnknownKeysTest extends TestCase
     {
         $this->assertStringNotContainsString("\n", DataHydrationException::invalidEnumValue('E', 'f', "a\nb")->getMessage());
         $this->assertStringNotContainsString("\r", DataHydrationException::unresolvedDiscriminator('C', 'type', "a\rb")->getMessage());
+    }
+
+    /** @return iterable<string, array{class-string<StrictUserData>}> */
+    public static function strictDescendants(): iterable
+    {
+        yield 'child' => [StrictUserChildData::class];
+        yield 'grandchild' => [StrictUserGrandchildData::class];
+    }
+
+    /** @param  class-string<StrictUserData>  $class */
+    #[DataProvider('strictDescendants')]
+    public function test_the_attribute_is_inherited(string $class): void
+    {
+        $data = ['name' => 'Alice', 'note' => 'n', 'extra' => 'oops'];
+        $message = "Unknown key ['extra'] for {$class}.";
+
+        $this->assertSame('Alice', $class::from(['name' => 'Alice', 'note' => 'n'])->name);
+        $this->assertSame(['$unknown' => $message], $class::fromResult($data)->errors());
+        $this->assertSame(['$unknown' => $message], $class::fromValidatedResult($data)->errors());
+
+        $this->expectException(DataHydrationException::class);
+        $this->expectExceptionMessage($message);
+
+        $class::from($data);
+    }
+
+    public function test_an_inherited_attribute_still_conflicts_with_flatten(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('#[RejectUnknownKeys] and #[Flatten] cannot be combined');
+
+        ClassMetaFactory::build(StrictInheritedFlattenData::class);
+    }
+
+    public function test_an_inherited_attribute_still_conflicts_with_discriminator(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('#[RejectUnknownKeys] and #[Discriminator] cannot be combined');
+
+        ClassMetaFactory::build(StrictInheritedDiscriminatorData::class);
+    }
+
+    public function test_a_lenient_child_cached_before_the_attribute_was_inherited_is_rebuilt(): void
+    {
+        $cacheDir = sys_get_temp_dir().'/sdo_inherited_strictness_'.uniqid();
+
+        try {
+            MetadataRegistry::flush();
+            MetadataRegistry::setStoragePath($cacheDir);
+            StrictUserChildData::from(['name' => 'Alice']);
+
+            $file = $cacheDir.'/'.hash('sha256', StrictUserChildData::class).'.meta.php';
+            $code = (string) file_get_contents($file);
+            $stale = preg_replace(["/'sdo-cache-\d+'/", '/if \(\$u = /'], ["'sdo-cache-9'", 'if (false && $u = '], $code);
+            $this->assertNotSame($code, $stale);
+            file_put_contents($file, $stale);
+            MetadataRegistry::flush();
+
+            $this->assertNull(StrictUserChildData::tryFrom(['name' => 'Alice', 'extra' => 'oops']));
+        } finally {
+            MetadataRegistry::clearCache();
+            MetadataRegistry::setStoragePath('');
+            @rmdir($cacheDir);
+        }
+    }
+
+    public function test_the_message_lists_at_most_twenty_keys_and_the_exception_keeps_all(): void
+    {
+        $keys = array_map(static fn (int $i): string => "key{$i}", range(1, 25));
+
+        $e = DataHydrationException::unknownKeys('X', $keys);
+
+        $this->assertStringEndsWith("'key19', 'key20', and 5 more] for X.", $e->getMessage());
+        $this->assertSame($keys, $e->unknownKeys);
+        $this->assertStringEndsWith("'key19', 'key20'] for X.", DataHydrationException::unknownKeys('X', array_slice($keys, 0, 20))->getMessage());
     }
 }

@@ -27,6 +27,25 @@ CreateOrderData::from(['title' => 'Widget', 'amount' => 5, 'ammount' => 5]);
 // DataHydrationException: Unknown key ['ammount'] for CreateOrderData.
 ```
 
+## Inherited by subclasses
+
+The attribute is read from the class and all its parents, so one strict base class covers every DTO that extends it. A subclass cannot opt out:
+
+```php
+#[RejectUnknownKeys]
+abstract class StrictData extends BaseData {}
+
+class CreateUserData extends StrictData
+{
+    public function __construct(
+        public readonly string $name,
+    ) {}
+}
+
+CreateUserData::from(['name' => 'Alice', 'is_admin' => true]);
+// DataHydrationException: Unknown key ['is_admin'] for CreateUserData.
+```
+
 ## What counts as "known"
 
 A key is known if it matches one of a parameter's **input names** — the name(s) hydration actually reads, after [`#[MapPropertyName]`](./map-property-name.md)/[`#[MapInputName]`/`#[MapOutputName]`](./map-input-output-name.md) or a class-level [`#[TransformKeys]`](./transform-keys.md) strategy has been applied. Every alias is known, and so is the output key (for the `from(toArray())` roundtrip) — the underlying PHP property name is irrelevant if it's been renamed:
@@ -51,7 +70,7 @@ A [`#[Computed]`](./computed.md) field's output key is known too, so passing it 
 
 ## The exception
 
-`DataHydrationException::$unknownKeys` exposes the offending keys as a plain array, so callers can inspect them without parsing the message:
+`DataHydrationException::$unknownKeys` exposes the offending keys as a plain array, so callers can inspect them without parsing the message. The message lists at most 20 keys, each cut to 100 bytes; the array always holds all of them in full:
 
 ```php
 try {
@@ -65,7 +84,7 @@ The check runs against the caller's raw input, before any class-level [`#[Pipe]`
 
 ## Incompatible with #[Flatten] and #[Discriminator]
 
-Both combinations are rejected at metadata-build time, not silently ignored:
+Both combinations are rejected at metadata-build time, not silently ignored, whether the attribute is declared on the class or inherited:
 
 - **`#[Flatten]`** inlines a nested DTO's own fields into the parent's input — the parent class has no way to know which keys belong to it versus the flattened nested DTO, so there's nothing correct to check against.
 - **`#[Discriminator]`** classes never hydrate themselves; the concrete subclass does. Declare `#[RejectUnknownKeys]` on the subclasses instead.
