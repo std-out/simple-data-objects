@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Tests;
 
 use Illuminate\Database\Eloquent\Model;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Laravel\DataCollectionCast;
 use StdOut\SimpleDataObjects\Laravel\DataObjectCast;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ComparableValuesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EncryptedAuditedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EncryptedGraphData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\KeyringCardData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\SealedEventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SecretData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserDataSubclass;
+use StdOut\SimpleDataObjects\ValueObjects\Money;
 
 class EqualsDiffTest extends TestCase
 {
@@ -222,5 +226,65 @@ class EqualsDiffTest extends TestCase
 
         $this->assertSame($user->toArray(), $admin->toArray());
         $this->assertFalse($user->equals($admin));
+    }
+
+    /** @return iterable<string, array{mixed, mixed, bool}> */
+    public static function uncastValues(): iterable
+    {
+        $date = static fn (string $at): \DateTimeImmutable => new \DateTimeImmutable($at);
+        $cyclic = static function (): \stdClass {
+            $node = new \stdClass;
+            $node->self = $node;
+
+            return $node;
+        };
+
+        yield 'equal dates' => [$date('2024-01-01 00:00:00 UTC'), $date('2024-01-01 00:00:00 UTC'), true];
+        yield 'one instant in two time zones' => [$date('2024-01-01 00:00:00+00:00'), $date('2024-01-01 02:00:00+02:00'), true];
+        yield 'different dates' => [$date('2024-01-01'), $date('2024-01-02'), false];
+        yield 'different date classes' => [$date('2024-01-01'), new \DateTime('2024-01-01'), false];
+        yield 'equal money' => [new Money(100, 'UAH'), new Money(100, 'UAH'), true];
+        yield 'different money' => [new Money(100, 'UAH'), new Money(100, 'USD'), false];
+        yield 'numeric strings inside an object' => [(object) ['code' => '0501'], (object) ['code' => '501'], false];
+        yield 'objects nested in an object' => [(object) ['at' => $date('2024-01-01')], (object) ['at' => $date('2024-01-01')], true];
+        yield 'objects nested in an array' => [['a' => [new Money(1, 'UAH')]], ['a' => [new Money(1, 'UAH')]], true];
+        yield 'different objects nested in an array' => [['a' => [new Money(1, 'UAH')]], ['a' => [new Money(2, 'UAH')]], false];
+        yield 'another key order' => [['a' => new Money(1, 'UAH'), 'b' => 1], ['b' => 1, 'a' => new Money(1, 'UAH')], false];
+        yield 'a missing item' => [[new Money(1, 'UAH')], [new Money(1, 'UAH'), 1], false];
+        yield 'a null under another key' => [['a' => new Money(1, 'UAH'), 'b' => null], ['a' => new Money(1, 'UAH'), 'c' => null], false];
+        yield 'an object and a scalar' => [new Money(1, 'UAH'), 1, false];
+        yield 'int and numeric string' => [1, '1', false];
+        yield 'int and float' => [1, 1.0, false];
+        yield 'enum cases' => [(object) ['status' => Status::Active], (object) ['status' => Status::Inactive], false];
+        yield 'two generators' => [(static fn () => yield 1)(), (static fn () => yield 2)(), false];
+        yield 'cyclic objects' => [$cyclic(), $cyclic(), false];
+    }
+
+    #[DataProvider('uncastValues')]
+    public function test_values_without_a_cast_are_compared_by_value(mixed $a, mixed $b, bool $equal): void
+    {
+        $first = new ComparableValuesData($a);
+        $second = new ComparableValuesData($b);
+
+        $this->assertSame($equal, $first->equals($second));
+        $this->assertSame($equal ? [] : ['value' => [$a, $b]], $first->diff($second));
+
+        $first = new ComparableValuesData(1, $first);
+        $second = new ComparableValuesData(1, $second);
+
+        $this->assertSame($equal, $first->equals($second));
+        $this->assertSame($equal ? [] : ['nested'], array_keys($first->diff($second)));
+    }
+
+    public function test_equal_objects_next_to_an_encrypted_field_are_equal(): void
+    {
+        $event = static fn (string $token, string $date): SealedEventData => new SealedEventData($token, new \DateTimeImmutable($date));
+        $a = $event('abc', '2024-01-01');
+
+        $this->assertTrue($a->equals($event('abc', '2024-01-01')));
+        $this->assertSame([], $a->diff($event('abc', '2024-01-01')));
+        $this->assertFalse($a->equals($event('abd', '2024-01-01')));
+        $this->assertSame(['token'], array_keys($a->diff($event('abd', '2024-01-01'))));
+        $this->assertSame(['at'], array_keys($a->diff($event('abc', '2024-01-02'))));
     }
 }

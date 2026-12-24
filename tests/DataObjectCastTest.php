@@ -11,6 +11,9 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\CastableAccountData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableAddressData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastablePaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableSecretData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ComparableValuesData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\SealedEventData;
+use StdOut\SimpleDataObjects\ValueObjects\Money;
 
 /**
  * Direct, isolated tests of the cast class itself — $model is unused by
@@ -137,5 +140,23 @@ class DataObjectCastTest extends TestCase
 
         $this->assertTrue($cast->compare($this->model(), 'secret', $raw('4111111111111111'), $raw('4111111111111111')));
         $this->assertFalse($cast->compare($this->model(), 'secret', $raw('4111111111111111'), $raw('4000000000000002')));
+    }
+
+    public function test_compare_matches_equal_objects_held_without_a_cast(): void
+    {
+        $cast = new DataObjectCast(ComparableValuesData::class);
+        $value = static fn (int $amount): array => ['value' => new Money($amount, 'UAH')];
+
+        $this->assertTrue($cast->compare($this->model(), 'value', $value(100), $value(100)));
+        $this->assertFalse($cast->compare($this->model(), 'value', $value(100), $value(200)));
+    }
+
+    public function test_compare_matches_equal_objects_next_to_an_encrypted_field(): void
+    {
+        $cast = new DataObjectCast(SealedEventData::class);
+        $value = static fn (string $date): SealedEventData => new SealedEventData('abc', new \DateTimeImmutable($date));
+
+        $this->assertTrue($cast->compare($this->model(), 'event', $value('2024-01-01'), $value('2024-01-01')));
+        $this->assertFalse($cast->compare($this->model(), 'event', $value('2024-01-01'), $value('2024-01-02')));
     }
 }

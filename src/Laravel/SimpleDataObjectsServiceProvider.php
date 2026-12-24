@@ -43,10 +43,10 @@ final class SimpleDataObjectsServiceProvider extends ServiceProvider
             TypeScriptCommand::class,
         ]);
 
-        $this->optimizes(optimize: 'sdo:warm', clear: 'sdo:clear');
-
         $config = $this->app->make('config');
         $cachePath = $config->get('simple-data-objects.cache_path');
+
+        $this->optimizes(optimize: $cachePath === null ? null : 'sdo:warm', clear: 'sdo:clear');
 
         if ($cachePath !== null) {
             MetadataRegistry::setStoragePath($cachePath);

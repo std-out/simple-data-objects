@@ -16,9 +16,11 @@ use StdOut\SimpleDataObjects\Casts\EncryptedCast;
 use StdOut\SimpleDataObjects\Contracts\DataObject;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\ClassMeta;
+use StdOut\SimpleDataObjects\Support\Equivalence;
 use StdOut\SimpleDataObjects\Support\HydratorCompiler;
 use StdOut\SimpleDataObjects\Support\InputNormalizer;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
+use StdOut\SimpleDataObjects\Support\PrivateProperty;
 use StdOut\SimpleDataObjects\Support\Redactor;
 use StdOut\SimpleDataObjects\Support\SchemaGenerator;
 use StdOut\SimpleDataObjects\Support\SerializerCompiler;
@@ -236,6 +238,10 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
                 };
                 unset($overrides[$param->phpName]);
             } else {
+                if (! \array_key_exists($param->phpName, $current)) {
+                    $current += PrivateProperty::values($this);
+                }
+
                 $value = $current[$param->phpName];
             }
 
@@ -259,11 +265,9 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
         }
 
         // Extra (non-constructor) properties — constructor-less classes and
-        // hybrid classes' extra fields. Legal even for readonly properties:
-        // the write happens from BaseData's own scope, an ancestor of every
-        // subclass, which PHP treats as within the declaring scope.
-        foreach ($extra as $phpName => $value) {
-            $instance->{$phpName} = $value;
+        // hybrid classes' extra fields.
+        if ($extra !== []) {
+            PrivateProperty::writeExtras($instance, $extra);
         }
 
         return $instance;
@@ -351,6 +355,15 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
             }
 
             $data = $piped;
+        }
+
+        try {
+            [$input, $rules, $data] = $meta->validationInput($data);
+        } catch (\Throwable) {
+            return HydrationResult::failure([...$pipeErrors, '$input' => 'Input could not be normalized.']);
+        }
+
+        if ($meta->pipesBeforeValidation) {
             $collect = HydratorCompiler::$pipelessCollectingHydrators[static::class] ?? HydratorCompiler::compilePipelessCollecting(static::class);
             /** @var HydrationResult<static> $result */
             $result = $collect($data);
@@ -358,7 +371,6 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
             $result = static::fromResult($data);
         }
 
-        [$input, $rules] = $meta->validationInput($data);
         $errors = $rules === [] ? $pipeErrors : [...$pipeErrors, ...self::validationErrors($input, $rules)];
 
         return $errors === [] ? $result : HydrationResult::failure([...$result->errors(), ...$errors]);
@@ -408,13 +420,13 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
             }
         }
 
-        [$input, $rules] = $meta->validationInput($data);
+        [$input, $rules, $hydratable] = $meta->validationInput($data);
 
         if ($rules !== []) {
             self::runValidation($input, $rules);
         }
 
-        return $data;
+        return $hydratable;
     }
 
     /**
@@ -424,9 +436,9 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
      */
     private static function validationErrors(#[\SensitiveParameter] array $input, array $rules): array
     {
-        $validator = self::validatorFactory()->make($input, $rules);
-
         try {
+            $validator = self::validatorFactory()->make($input, $rules);
+
             if (! $validator->fails()) {
                 return [];
             }
@@ -526,9 +538,13 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
         }
 
         $encryptions = EncryptedCast::$encryptions;
+        $a = $this->toArray();
+        $b = $other->toArray();
 
-        return $this->toArray() === $other->toArray()
-            || (EncryptedCast::$encryptions !== $encryptions && SerializerCompiler::comparable($this) === SerializerCompiler::comparable($other));
+        return $a === $b
+            || (EncryptedCast::$encryptions === $encryptions
+                ? Equivalence::between($a, $b)
+                : Equivalence::between(SerializerCompiler::comparable($this), SerializerCompiler::comparable($other)));
     }
 
     /** @return array<string, array{0: mixed, 1: mixed}> */
@@ -544,7 +560,7 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
         $result = [];
 
         foreach (array_keys($a + $b) as $key) {
-            if (($comparableA[$key] ?? null) !== ($comparableB[$key] ?? null)) {
+            if (! Equivalence::between($comparableA[$key] ?? null, $comparableB[$key] ?? null)) {
                 $result[$key] = [$a[$key] ?? null, $b[$key] ?? null];
             }
         }

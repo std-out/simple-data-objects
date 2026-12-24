@@ -2,7 +2,7 @@
 
 ## equals()
 
-Returns `true` if both DTOs produce the same `toArray()` output:
+Returns `true` if both DTOs have the same class and equivalent `toArray()` output:
 
 ```php
 $a = UserData::from(['name' => 'Alice', 'email' => 'alice@example.com']);
@@ -62,6 +62,17 @@ $b = EventData::from(['name' => 'Conf', 'startsAt' => '2025-06-15']);
 $a->diff($b);
 // ['startsAt' => ['2024-01-01', '2025-06-15']]
 ```
+
+## Objects Without a Cast
+
+An object held without a `#[Cast]` stays an object in `toArray()`. Both methods compare such objects by value, at any depth of arrays and nested DTOs:
+
+- date objects of the same class are equal when they are the same instant, whatever their time zones;
+- other objects are equal when they have the same class and equal properties;
+- enum cases are compared by identity;
+- objects that refer to themselves, and generators, are equal only to the same instance.
+
+Everything else is compared strictly: `1`, `'1'` and `1.0` are three different values, and arrays must have the same keys in the same order.
 
 ## Encrypted and Hidden Fields
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Support;
 
-use Illuminate\Support\Arr;
 use StdOut\SimpleDataObjects\Contracts\DataPipe;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 
@@ -215,195 +214,21 @@ final class ClassMeta
 
     /**
      * @param  array<mixed>  $data
-     * @return array{0: array<mixed>, 1: array<string, array<mixed>>}
+     * @return array{0: array<mixed>, 1: array<string, array<mixed>>, 2: array<mixed>}
      */
     public function validationInput(#[\SensitiveParameter] array $data): array
     {
         if ($this->validationAliases === [] && ! $this->cascadesNestedRules) {
-            return [$data, $this->validationRules];
+            return [$data, $this->validationRules, $data];
         }
 
-        $rules = $this->validationRules;
-        $data = $this->prepareValidation($data, '', $rules);
-
-        return [$data, self::expandCollectionWildcards($data, $rules)];
-    }
-
-    /**
-     * @param  array<mixed>  $data
-     * @param  array<string, array<mixed>>  $rules
-     * @return array<string, array<mixed>>
-     */
-    private static function expandCollectionWildcards(#[\SensitiveParameter] array $data, array $rules): array
-    {
-        $expanded = [];
-
-        foreach ($rules as $key => $keyRules) {
-            $star = strpos($key, '.*');
-            $suffix = $star === false ? '' : substr($key, $star + 2);
-            $items = $star === false ? null : Arr::get($data, substr($key, 0, $star));
-
-            if (! is_array($items)
-                || ($suffix !== '' && $suffix[0] !== '.')
-                || str_contains($suffix, '*')
-                || ! array_all($items, static fn (mixed $item): bool => is_array($item))
-                || ! array_all($keyRules, self::isIndexIndependent(...))) {
-                $expanded[$key] = $keyRules;
-
-                continue;
-            }
-
-            $prefix = substr($key, 0, $star + 1);
-
-            foreach (array_keys($items) as $index) {
-                $expanded[$prefix.$index.$suffix] = $keyRules;
-            }
-        }
-
-        return $expanded;
+        return ValidationInput::prepare($this, $data);
     }
 
     /** Laravel reads a dot in a rule key as nesting; hydration reads the key literally. */
-    private static function ruleKey(string|int $inputName): string
+    public static function ruleKey(string|int $inputName): string
     {
         return str_replace('.', '\\.', (string) $inputName);
-    }
-
-    private static function isIndexIndependent(mixed $rule): bool
-    {
-        return ! is_string($rule) || (! str_contains($rule, '*') && ! str_starts_with($rule, 'distinct'));
-    }
-
-    /**
-     * @param  array<mixed>  $data
-     * @param  array<string, array<mixed>>  $rules
-     * @return array<mixed>
-     */
-    private function prepareValidation(#[\SensitiveParameter] array $data, string $prefix, array &$rules): array
-    {
-        foreach ($this->validationAliases as $primary => $aliases) {
-            if (array_key_exists($primary, $data)) {
-                continue;
-            }
-
-            foreach ($aliases as $alias) {
-                if (array_key_exists($alias, $data)) {
-                    $data[$primary] = $data[$alias];
-
-                    break;
-                }
-            }
-        }
-
-        if (! $this->cascadesNestedRules) {
-            return $data;
-        }
-
-        foreach ($this->parameters as $param) {
-            $name = $param->inputNames[0];
-            $key = self::ruleKey($name);
-
-            if (! isset($data[$name])) {
-                continue;
-            }
-
-            if (! is_array($data[$name])) {
-                $normalized = self::normalizeNested($param, $data[$name]);
-
-                if ($normalized === null) {
-                    continue;
-                }
-
-                $data[$name] = $normalized;
-            }
-
-            $presenceDependent = $param->allowsNull || $param->hasDefault || $param->isOptional;
-
-            if ($param->nestedDataClass !== null) {
-                if ($presenceDependent) {
-                    foreach (MetadataRegistry::get($param->nestedDataClass)->validationRules as $suffix => $keyRules) {
-                        $rules["{$prefix}{$key}.{$suffix}"] = $keyRules;
-                    }
-                }
-
-                $data[$name] = self::prepareNestedValidation($param->nestedDataClass, $data[$name], "{$prefix}{$key}.", $rules);
-            } elseif ($param->dataCollectionClass !== null) {
-                if ($presenceDependent) {
-                    foreach (MetadataRegistry::get($param->dataCollectionClass)->validationRules as $suffix => $keyRules) {
-                        $rules["{$prefix}{$key}.*.{$suffix}"] = $keyRules;
-                    }
-                }
-
-                foreach ($data[$name] as $index => $item) {
-                    $item = is_array($item) ? $item : self::normalizeItem($param->dataCollectionClass, $item);
-
-                    if ($item !== null) {
-                        $data[$name][$index] = self::prepareNestedValidation($param->dataCollectionClass, $item, "{$prefix}{$key}.".self::ruleKey($index).'.', $rules);
-                    }
-                }
-            }
-        }
-
-        return $data;
-    }
-
-    /**
-     * Hydration accepts a nested value as JSON, stdClass, Arrayable or
-     * Traversable too, so validation must see it in the same array form.
-     *
-     * @return array<mixed>|null null when hydration would not read it as data
-     */
-    private static function normalizeNested(ParameterMeta $param, #[\SensitiveParameter] mixed $value): ?array
-    {
-        if ($param->nestedDataClass !== null) {
-            return self::normalizeItem($param->nestedDataClass, $value);
-        }
-
-        if ($param->dataCollectionClass !== null && $value instanceof \Traversable) {
-            return iterator_to_array($value);
-        }
-
-        return null;
-    }
-
-    /** @return array<mixed>|null */
-    private static function normalizeItem(string $class, #[\SensitiveParameter] mixed $value): ?array
-    {
-        if ($value instanceof $class) {
-            return null;
-        }
-
-        try {
-            return InputNormalizer::normalize($class, $value);
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
-    /**
-     * @param  array<mixed>  $data
-     * @param  array<string, array<mixed>>  $rules
-     * @return array<mixed>
-     */
-    private static function prepareNestedValidation(string $class, #[\SensitiveParameter] array $data, string $prefix, array &$rules): array
-    {
-        $meta = MetadataRegistry::get($class);
-
-        if ($meta->discriminatorField !== null) {
-            $target = $meta->resolveDiscriminatedClass($data);
-
-            if ($target === null) {
-                return $data;
-            }
-
-            $meta = MetadataRegistry::get($target);
-
-            foreach ($meta->validationRules as $key => $rule) {
-                $rules[$prefix.$key] = $rule;
-            }
-        }
-
-        return $meta->prepareValidation($data, $prefix, $rules);
     }
 
     /** @param  array<string, mixed>  $state */

@@ -170,6 +170,14 @@ class PrimitiveCastsTest extends TestCase
         $this->assertSame('HELLO WORLD', (new TrimCast(TrimCast::UPPERCASE))->get('  hello world  '));
     }
 
+    public function test_trim_cast_changes_the_case_of_non_ascii_text(): void
+    {
+        $this->assertSame('іван@example.com', (new TrimCast(TrimCast::LOWERCASE))->get(' ІВАН@Example.COM '));
+        $this->assertSame('ЇЖАК@EXAMPLE.COM', (new TrimCast(TrimCast::UPPERCASE))->get(' їжак@Example.com '));
+        $this->assertSame('іван', (new TrimCast(TrimCast::LOWERCASE))->set('ІВАН'));
+        $this->assertSame('ІВАН', (new TrimCast)->get(' ІВАН '));
+    }
+
     public function test_trim_cast_null_returns_null(): void
     {
         $this->assertNull((new TrimCast)->get(null));

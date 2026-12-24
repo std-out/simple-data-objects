@@ -91,7 +91,7 @@ php artisan sdo:warm                      # uses config('simple-data-objects.pat
 php artisan sdo:warm app/Data --cache=storage/framework/cache/data-objects
 ```
 
-This is also registered against `php artisan optimize` / `optimize:clear` automatically — no extra wiring needed in a deploy script (see [Cache Warming on Deploy](./index.md#cache-warming-on-deploy)).
+When `cache_path` is configured, `php artisan optimize` runs `sdo:warm` too; without one there is nothing to warm, so `optimize` skips it and an explicit `sdo:warm` without `--cache` fails. `php artisan optimize:clear` always runs `sdo:clear`. There is no extra wiring needed in a deploy script (see [Cache Warming on Deploy](./index.md#cache-warming-on-deploy)).
 
 ### `sdo:clear`
 

@@ -80,6 +80,18 @@ An absent defaulted property takes its default; an absent nullable one without a
 
 A [`#[Pipe]`](./pipe.md) on a flattened property receives the whole parent input and passes on what the nested class is hydrated from, in `from()`, `fromLazy()`, `fromResult()` and `fromValidatedResult()` alike.
 
+## Validation
+
+The nested class's [rules](../features/validation.md) apply to the same keys hydration reads, including the rules of its own nested data classes and collections. A field sent under an input alias is validated and reported under the alias that was sent:
+
+```php
+// AddressData: #[MapInputName('city', 'town')] #[Rules(['required', 'min:2'])] string $city
+CustomerData::fromValidated(['name' => 'Alice', 'town' => 'K']);
+// ValidationException: 'town'
+```
+
+The rules of a nullable or defaulted flattened property are not applied to the flat input; hydration alone checks it.
+
 ## Constraints
 
 Cannot combine `#[Flatten]` with `#[Cast]` or `#[DataCollection]` on the same parameter. The nested class must extend `BaseData`.

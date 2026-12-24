@@ -178,4 +178,12 @@ class PipeTest extends TestCase
 
         $this->assertNull($result->lowercasedAge);
     }
+
+    public function test_case_value_pipes_change_non_ascii_text(): void
+    {
+        $result = SignupData::from(['email' => 'ІВАН@Example.COM', 'countryCode' => 'їжак']);
+
+        $this->assertSame('іван@example.com', $result->email);
+        $this->assertSame('ЇЖАК', $result->countryCode);
+    }
 }

@@ -151,8 +151,8 @@ The provider applies whatever `cache_path` resolves to, in every environment —
 php artisan sdo:warm
 ```
 
-This is also registered against `php artisan optimize` / `optimize:clear`
-automatically, so it needs no extra deploy-script wiring — just make sure it
+With `cache_path` set, this also runs as part of `php artisan optimize` (and
+`sdo:clear` as part of `optimize:clear`), so it needs no extra deploy-script wiring — just make sure it
 runs right before workers restart, so every worker starts from an
 already-compiled cache instead of building it on the first request it
 happens to serve. See [Metadata

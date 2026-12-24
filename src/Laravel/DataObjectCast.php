@@ -8,6 +8,7 @@ use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 use StdOut\SimpleDataObjects\BaseData;
 use StdOut\SimpleDataObjects\Casts\EncryptedCast;
+use StdOut\SimpleDataObjects\Support\Equivalence;
 use StdOut\SimpleDataObjects\Support\SerializerCompiler;
 
 /**
@@ -55,8 +56,12 @@ final class DataObjectCast implements CastsAttributes
 
         $encryptions = EncryptedCast::$encryptions;
 
-        return $first->toArray($this->context) === $second->toArray($this->context)
-            || (EncryptedCast::$encryptions !== $encryptions
-                && SerializerCompiler::comparable($first, $this->context) === SerializerCompiler::comparable($second, $this->context));
+        $a = $first->toArray($this->context);
+        $b = $second->toArray($this->context);
+
+        return $a === $b
+            || (EncryptedCast::$encryptions === $encryptions
+                ? Equivalence::between($a, $b)
+                : Equivalence::between(SerializerCompiler::comparable($first, $this->context), SerializerCompiler::comparable($second, $this->context)));
     }
 }

@@ -46,6 +46,14 @@ UserData::fromJson('{"name":"Alice"}'); // explicit variant, same behavior
 
 JSON depth is limited to **32 levels** to prevent stack exhaustion on adversarial input. A string that isn't a JSON object throws `DataHydrationException`.
 
+An integer that doesn't fit into a PHP `int` is decoded as a string (`JSON_BIGINT_AS_STRING`), so no digit is lost:
+
+```php
+PaymentData::from('{"reference":12345678901234567890}')->reference; // '12345678901234567890'
+```
+
+A `string` property keeps every digit, a `float` property converts the value, an `int` property rejects it with `DataHydrationException`, and a `mixed` property receives the string.
+
 ### Plain object
 
 Any other object hydrates from its **public properties**:
@@ -248,6 +256,8 @@ $settings->userId;   // 'u_123'
 ```
 
 The same rules apply as for constructor parameters: a property with no default and a non-nullable type is required and throws `DataHydrationException` when missing; `readonly` properties are supported (including via `with()` and `fromLazy()`); and the full attribute set — `#[Cast]`, `#[DataCollection]`, `#[Flatten]`, `#[Hidden]`, `#[IgnoreIfNull]`, `#[MapPropertyName]`, `#[MapInputName]`, `#[MapOutputName]`, `#[Pipe]`, `#[Rules]` — works identically on a property as it does on a constructor parameter.
+
+Properties with a restricted setter (`public private(set)`, `public protected(set)`) are hydrated too, also when a parent class declares them.
 
 Only **public, non-static, typed** properties are picked up. Static properties, `private`/`protected` properties, and untyped properties (`public $x;`) are ignored — declare them normally for internal bookkeeping without affecting hydration or `toArray()`.
 

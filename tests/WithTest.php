@@ -9,6 +9,10 @@ use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\HybridData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NoConstructorData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\PrivatePropertiesChildData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\PrivatePropertiesData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\PrivatePropertiesRedeclaredData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\PrivateSetHybridData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ProfileData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TeamData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
@@ -241,5 +245,51 @@ class WithTest extends TestCase
         $this->expectExceptionMessageMatches('/Unknown property \[nickname\]/');
 
         $this->hybrid()->with(nickname: 'Al');
+    }
+
+    public function test_with_carries_over_private_and_protected_properties(): void
+    {
+        foreach ([PrivatePropertiesData::class, PrivatePropertiesChildData::class] as $class) {
+            $original = $class::from(['token' => 'T', 'secret' => 'S', 'note' => 'N', 'name' => 'n']);
+            $updated = $original->with(name: 'm');
+
+            $this->assertInstanceOf($class, $updated);
+            $this->assertSame(['T', 'S', 'N', 'm'], $updated->values());
+            $this->assertSame(['T', 'S', 'N', 'n'], $original->values());
+            $this->assertSame([null, 'S', 'N', 'n'], $class::from(['token' => null, 'secret' => 'S', 'note' => 'N', 'name' => 'x'])->with(name: 'n')->values());
+        }
+    }
+
+    public function test_with_overrides_a_private_property(): void
+    {
+        foreach ([PrivatePropertiesData::class, PrivatePropertiesChildData::class] as $class) {
+            $original = $class::from(['token' => 'T', 'secret' => 'S', 'note' => 'N', 'name' => 'n']);
+
+            $this->assertSame(['T', 'changed', 'N', 'n'], $original->with(secret: 'changed')->values());
+            $this->assertSame([null, 'S', 'N', 'n'], $original->with(token: null)->values());
+        }
+    }
+
+    public function test_with_prefers_the_private_property_of_the_concrete_class(): void
+    {
+        $data = PrivatePropertiesRedeclaredData::from(['token' => 'own', 'name' => 'n']);
+
+        $this->assertSame('own', $data->with(name: 'm')->ownToken());
+    }
+
+    public function test_with_carries_over_private_properties_of_a_lazy_object(): void
+    {
+        $lazy = PrivatePropertiesData::fromLazy(['token' => 'T', 'secret' => 'S', 'note' => 'N', 'name' => 'n']);
+
+        $this->assertSame(['T', 'S', 'N', 'm'], $lazy->with(name: 'm')->values());
+    }
+
+    public function test_with_writes_an_extra_property_with_a_private_setter(): void
+    {
+        $original = PrivateSetHybridData::from(['name' => 'n', 'bio' => 'b', 'slug' => 's']);
+        $updated = $original->with(name: 'm');
+
+        $this->assertSame(['m', 'b', 's'], [$updated->name, $updated->bio, $updated->slug]);
+        $this->assertSame('changed', $original->with(bio: 'changed')->bio);
     }
 }
