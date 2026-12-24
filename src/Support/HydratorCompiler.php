@@ -504,11 +504,11 @@ final class HydratorCompiler
                 continue;
             }
 
-            $target = "\$o->{$param->phpName}";
+            [$open, $close] = self::propertyWrite($class, $param);
 
             // #[Flatten] consumes the whole input array (nested class enforced at build time)
             if ($param->flatten) {
-                $body .= "    {$target} = ".self::flattenRead($i, $param, $classExport).";\n";
+                $body .= $open.self::flattenRead($i, $param, $classExport).$close;
 
                 continue;
             }
@@ -518,15 +518,25 @@ final class HydratorCompiler
             // Missing key and explicit null both resolve to null — ?? is exact here.
             // Only safe for a single accepted name; see resolveKeyExpr().
             if (count($param->inputNames) === 1 && $param->isPlain && $param->allowsNull && ! $param->isOptional && (! $param->hasDefault || $param->defaultValue === null)) {
-                $body .= "    {$target} = ".self::plainRead($i, $param, "\$d[{$f['key']}] ?? null").";\n";
+                $body .= $open.self::plainRead($i, $param, "\$d[{$f['key']}] ?? null").$close;
 
                 continue;
             }
 
-            $body .= "    {$target} = {$f['presence']} ? {$f['present']} : {$f['absent']};\n";
+            $body .= "{$open}{$f['presence']} ? {$f['present']} : {$f['absent']}{$close}";
         }
 
         return $body;
+    }
+
+    /** @return array{0: string, 1: string} */
+    private static function propertyWrite(string $class, ParameterMeta $param): array
+    {
+        $owner = PrivateProperty::setterOwner($class, $param->phpName);
+
+        return $owner === null
+            ? ["    \$o->{$param->phpName} = ", ";\n"]
+            : ["    \\StdOut\\SimpleDataObjects\\Support\\PrivateProperty::write(\$o, \\{$owner}::class, ['{$param->phpName}' => ", "]);\n"];
     }
 
     /**
@@ -615,26 +625,29 @@ final class HydratorCompiler
 
     private static function buildCollectingExtraAssignments(string $class, ClassMeta $meta): string
     {
-        $classExport = var_export($class, true);
         $body = '';
 
         foreach ($meta->parameters as $param) {
-            if ($param->viaConstructor) {
-                continue;
+            if (! $param->viaConstructor) {
+                $body .= self::buildCollectingExtraAssignment($class, $param);
             }
-
-            $error = $param->isSensitive
-                ? self::sensitiveError($param, $classExport)
-                : '\\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError($e)';
-
-            $body .= "    try {\n"
-                ."        \$o->{$param->phpName} = \$x[".var_export($param->phpName, true)."];\n"
-                ."    } catch (\\Throwable \$e) {\n"
-                .'        $errors['.var_export($param->inputNames[0], true)."] = {$error};\n"
-                ."    }\n";
         }
 
         return $body;
+    }
+
+    private static function buildCollectingExtraAssignment(string $class, ParameterMeta $param): string
+    {
+        [$open, $close] = self::propertyWrite($class, $param);
+        $error = $param->isSensitive
+            ? self::sensitiveError($param, var_export($class, true))
+            : '\\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError($e)';
+
+        return "    try {\n"
+            ."    {$open}\$x[".var_export($param->phpName, true)."]{$close}"
+            ."    } catch (\\Throwable \$e) {\n"
+            .'        $errors['.var_export($param->inputNames[0], true)."] = {$error};\n"
+            ."    }\n";
     }
 
     /** Non-blocking counterpart of buildUnknownKeysCheck(): records '$unknown' instead of throwing. */
@@ -711,8 +724,12 @@ final class HydratorCompiler
                 continue;
             }
 
-            $target = $intoArray ? '$x['.var_export($param->phpName, true).']' : "\$o->{$param->phpName}";
-            $fieldBody .= self::buildCollectingField($i, $param, $class, $target);
+            $deferred = ! $intoArray && PrivateProperty::setterOwner($class, $param->phpName) !== null;
+            $target = $intoArray || $deferred ? '$x['.var_export($param->phpName, true).']' : "\$o->{$param->phpName}";
+            $field = self::buildCollectingField($i, $param, $class, $target);
+            $fieldBody .= $deferred
+                ? "    \$x = [];\n{$field}    if (\$x !== []) {\n".self::buildCollectingExtraAssignment($class, $param)."    }\n"
+                : $field;
         }
 
         $guardedFieldBody = $hasGate ? "    if (\$pipelineOk) {\n{$fieldBody}    }\n" : $fieldBody;

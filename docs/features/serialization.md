@@ -4,7 +4,7 @@ Every `BaseData` instance can be serialized to array, JSON, or string.
 
 ## toArray()
 
-Returns all non-hidden properties as an associative array. Casts are applied in the `set()` direction (e.g., `DateTime` → formatted string).
+Returns all non-hidden properties as an associative array, including constructor-promoted `protected` and `private` ones, also when a parent class declares them. Casts are applied in the `set()` direction (e.g., `DateTime` → formatted string).
 
 ```php
 $user = UserData::from(['name' => 'Alice', 'email' => 'alice@example.com']);

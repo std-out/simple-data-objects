@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use StdOut\SimpleDataObjects\BaseData;
 use StdOut\SimpleDataObjects\Casts\EncryptedCast;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
+use StdOut\SimpleDataObjects\Support\Equivalence;
 use StdOut\SimpleDataObjects\Support\ValueNormalizer;
 use StdOut\SimpleDataObjects\TypedDataCollection;
 
@@ -30,7 +31,7 @@ final class DataCollectionCast implements CastsAttributes
         $items = $value;
 
         if (is_string($items)) {
-            $decoded = json_decode($items, true, 32);
+            $decoded = json_decode($items, true, 32, JSON_BIGINT_AS_STRING);
 
             if (! is_array($decoded)) {
                 throw DataHydrationException::invalidJson($this->dataClass);
@@ -69,8 +70,12 @@ final class DataCollectionCast implements CastsAttributes
 
         $encryptions = EncryptedCast::$encryptions;
 
-        return ValueNormalizer::normalize($first) === ValueNormalizer::normalize($second)
-            || (EncryptedCast::$encryptions !== $encryptions
-                && ValueNormalizer::normalizeComparable($first) === ValueNormalizer::normalizeComparable($second));
+        $a = ValueNormalizer::normalize($first);
+        $b = ValueNormalizer::normalize($second);
+
+        return $a === $b
+            || (EncryptedCast::$encryptions === $encryptions
+                ? Equivalence::between($a, $b)
+                : Equivalence::between(ValueNormalizer::normalizeComparable($first), ValueNormalizer::normalizeComparable($second)));
     }
 }

@@ -7,6 +7,55 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.3.0] — 2026-12-24
+
+### Changed
+- **Behaviour change:** integers in a JSON string that do not fit into a PHP
+  `int` are decoded as strings (`JSON_BIGINT_AS_STRING`) instead of floats, in
+  every factory method and in the Eloquent casts. A `string` property keeps
+  every digit of `12345678901234567890` (it used to become
+  `'1.2345678901235E+19'`), a `float` property still accepts it, an `int`
+  property still rejects it, and a `mixed` property now holds the string.
+
+### Fixed
+- `with()` carries over private properties, also those declared by a parent
+  data class. It used to reset a nullable one to `null` and to throw a
+  `TypeError` for the others. Extra properties declared
+  `public private(set)` no longer make it throw.
+- `TrimCast` with `LOWERCASE` or `UPPERCASE` changes the case of non-ASCII
+  text too, like `LowercaseValuePipe` and `UppercaseValuePipe`.
+- `fromValidated()` and `fromValidatedResult()` accept a generator or another
+  one-shot iterator as a nested object or collection. Validation used to
+  consume it, so hydration failed with "Cannot traverse an already closed
+  generator" and `fromValidatedResult()` threw. An iterator that fails while it
+  is read is reported by `fromValidatedResult()` under `'$input'`.
+- `equals()`, `diff()` and the Eloquent casts compare objects held without a
+  cast (`DateTimeImmutable`, `Money`, plain value objects) by value instead of
+  by identity.
+- `toArray()`, `toJson()`, `equals()` and `diff()` read private properties
+  declared by a parent data class. They used to raise "Undefined property" and
+  to output `null`, so `equals()` ignored a difference in such a property. The
+  metadata cache format is `sdo-cache-11`; older files are rebuilt.
+- `validate()`, `fromValidated()` and `fromValidatedResult()` accept data
+  objects that are already built, as a nested value or as collection items, and
+  hydrate with those same instances. Their nested rules are skipped, as for
+  `fromValidated($instance)`. Collection items used to fail with "Cannot modify
+  readonly property", also from `fromValidatedResult()`, or to have their public
+  properties silently set to `null`; a required nested instance was rejected.
+- `fromValidatedResult()` reports a rule that throws while it is compiled under
+  `'$input'` instead of throwing.
+- A `public private(set)` property declared by a parent data class outside its
+  constructor is hydrated in a subclass by every factory method and carried
+  over by `with()`. It used to fail with "Cannot modify private(set) property".
+- Validation of a `#[Flatten]` property reads the same keys as hydration. A
+  field sent under an input alias used to be rejected as missing, or passed
+  without its rules when it was optional; its errors now use the key that was
+  sent. The rules of nullable and defaulted nested data objects and collections
+  inside a flattened class, and those of the concrete class of a flattened
+  `#[Discriminator]` base, used to be skipped and now apply.
+- `php artisan optimize` runs `sdo:warm` only when `cache_path` is set, so it
+  no longer reports a failed task with the default configuration.
+
 ## [3.2.0] — 2026-12-23
 
 ### Added
@@ -1015,7 +1064,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.3.0...HEAD
+[3.3.0]: https://github.com/std-out/simple-data-objects/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/std-out/simple-data-objects/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/std-out/simple-data-objects/compare/v3.0.6...v3.1.0
 [3.0.6]: https://github.com/std-out/simple-data-objects/compare/v3.0.5...v3.0.6

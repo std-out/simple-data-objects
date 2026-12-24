@@ -40,7 +40,7 @@ final class InputNormalizer
         }
 
         if (is_string($data)) {
-            $decoded = json_decode($data, true, 32);
+            $decoded = json_decode($data, true, 32, JSON_BIGINT_AS_STRING);
 
             if (! is_array($decoded)) {
                 throw DataHydrationException::invalidJson($class);

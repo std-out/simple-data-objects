@@ -79,6 +79,10 @@ CustomerData::fromValidated([
 
 A nested property that is nullable, has a default or is [`Optional`](./optional.md) is validated only when its value is present as an array: an absent or `null` `billing` does not make `billing.zip` required. A nested class's own nested properties follow the same rules at every depth, including self-referential classes. A [`#[Discriminator]`](../attributes/discriminator.md) base resolves to its concrete class first, and that class's rules apply.
 
+A nested value or collection item that is already an instance of the expected class is kept as it is: its nested rules are skipped and hydration receives that same instance, as with `fromValidated($instance)`. Rules declared on the property itself still apply, except `array` on a nested object, and arrays in the same collection are validated under their own index. A `distinct` rule compares only the items given as data.
+
+The rules of a [`#[Flatten]`](../attributes/flatten.md#validation) property apply to the parent's own keys.
+
 In 2.x the nested rules applied only when the parent had `#[InferRules]`; see [`UPGRADE-3.0.md`](https://github.com/std-out/simple-data-objects/blob/main/UPGRADE-3.0.md).
 
 ## fromValidated() — Validate then Hydrate

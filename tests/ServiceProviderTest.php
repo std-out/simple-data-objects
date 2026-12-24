@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Tests;
 
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\ServiceProvider;
 use StdOut\SimpleDataObjects\Laravel\SimpleDataObjectsServiceProvider;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Tests\Fixtures\StrictOrderData;
@@ -13,10 +14,19 @@ use StdOut\SimpleDataObjects\Tests\Laravel\TestCase;
 
 class ServiceProviderTest extends TestCase
 {
+    private const string FRAMEWORK_TASKS = 'config,cache,compiled,events,routes,views';
+
     private string $cacheDir;
+
+    /** @var array{0: array<string, string>, 1: array<string, string>} */
+    private array $optimizeTasks;
 
     protected function setUp(): void
     {
+        $this->optimizeTasks = [ServiceProvider::$optimizeCommands, ServiceProvider::$optimizeClearCommands];
+        ServiceProvider::$optimizeCommands = [];
+        ServiceProvider::$optimizeClearCommands = [];
+
         parent::setUp();
 
         $this->cacheDir = sys_get_temp_dir().'/sdo_provider_test_'.uniqid();
@@ -34,6 +44,8 @@ class ServiceProviderTest extends TestCase
         }
 
         parent::tearDown();
+
+        [ServiceProvider::$optimizeCommands, ServiceProvider::$optimizeClearCommands] = $this->optimizeTasks;
     }
 
     public function test_config_is_merged_with_defaults(): void
@@ -139,6 +151,40 @@ class ServiceProviderTest extends TestCase
         UserData::from(['name' => 'Alice', 'email' => 'alice@example.com']);
 
         $this->assertNotEmpty(glob($this->cacheDir.'/*.meta.php'));
+    }
+
+    public function test_optimize_skips_warming_without_a_cache_path(): void
+    {
+        $this->assertNotContains('sdo:warm', ServiceProvider::$optimizeCommands);
+        $this->assertContains('sdo:clear', ServiceProvider::$optimizeClearCommands);
+
+        Artisan::call('optimize', ['--except' => self::FRAMEWORK_TASKS]);
+
+        $this->assertStringNotContainsString('simple-data-objects', Artisan::output());
+
+        Artisan::call('optimize:clear', ['--except' => self::FRAMEWORK_TASKS]);
+
+        $this->assertMatchesRegularExpression('/simple-data-objects.*DONE/', Artisan::output());
+    }
+
+    public function test_optimize_warms_the_configured_cache_and_optimize_clear_empties_it(): void
+    {
+        config([
+            'simple-data-objects.paths' => [__DIR__.'/Fixtures/UserData.php'],
+            'simple-data-objects.cache_path' => $this->cacheDir,
+        ]);
+
+        (new SimpleDataObjectsServiceProvider($this->app))->boot();
+
+        Artisan::call('optimize', ['--except' => self::FRAMEWORK_TASKS]);
+
+        $this->assertMatchesRegularExpression('/simple-data-objects.*DONE/', Artisan::output());
+        $this->assertNotEmpty(glob($this->cacheDir.'/*.meta.php'));
+
+        Artisan::call('optimize:clear', ['--except' => self::FRAMEWORK_TASKS]);
+
+        $this->assertMatchesRegularExpression('/simple-data-objects.*DONE/', Artisan::output());
+        $this->assertEmpty(glob($this->cacheDir.'/*.meta.php'));
     }
 
     public function test_sdo_clear_succeeds(): void

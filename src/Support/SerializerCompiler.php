@@ -152,7 +152,7 @@ final class SerializerCompiler
             }
 
             $key = var_export($param->outputName, true);
-            $body .= "    \$v = \$o->{$param->phpName};\n";
+            $body .= '    $v = '.PrivateProperty::readExpression($class, $param->phpName).";\n";
 
             $assign = match (true) {
                 // A null flattened value has no key of its own to write.

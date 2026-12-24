@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\InputNormalizer;
+use StdOut\SimpleDataObjects\Tests\Fixtures\LedgerEntryData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Level;
 use StdOut\SimpleDataObjects\Tests\Fixtures\LevelData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\MultiUnionData;
@@ -412,5 +413,31 @@ class HydrationTest extends TestCase
             ['amount.$input', 'flag.$input', 'on', 'off'],
             array_keys(ScalarMembersUnionData::fromResult(['amount' => '5', 'flag' => 1, 'on' => false, 'off' => true])->errors()),
         );
+    }
+
+    public function test_a_string_property_keeps_every_digit_of_a_big_json_integer(): void
+    {
+        $entry = LedgerEntryData::from('{"reference":12345678901234567890}');
+        $child = LedgerEntryData::from(['reference' => 'child', 'parent' => '{"reference":12345678901234567890}']);
+
+        $this->assertSame('12345678901234567890', $entry->reference);
+        $this->assertSame('12345678901234567890', $child->parent?->reference);
+    }
+
+    public function test_an_int_property_rejects_a_big_json_integer(): void
+    {
+        $this->expectException(DataHydrationException::class);
+        $this->expectExceptionMessage("Invalid value for field 'sequence': Cannot convert string to int without loss.");
+
+        LedgerEntryData::from('{"reference":"r","sequence":12345678901234567890}');
+    }
+
+    public function test_other_json_numbers_hydrate_as_before(): void
+    {
+        $big = LedgerEntryData::from('{"reference":1,"sequence":9223372036854775807,"amount":12345678901234567890}');
+        $ordinary = LedgerEntryData::from('{"reference":"r","sequence":42,"amount":1.5}');
+
+        $this->assertSame(['1', PHP_INT_MAX, 12345678901234567890.0], [$big->reference, $big->sequence, $big->amount]);
+        $this->assertSame([42, 1.5], [$ordinary->sequence, $ordinary->amount]);
     }
 }

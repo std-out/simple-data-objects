@@ -28,6 +28,15 @@ $contact->name;  // 'Alice'
 $contact->email; // 'alice@example.com'
 ```
 
+## Changing the Case
+
+Pass `TrimCast::LOWERCASE` or `TrimCast::UPPERCASE` to change the case after trimming. Text is treated as UTF-8, so non-ASCII letters are converted too:
+
+```php
+#[Cast(new TrimCast(TrimCast::LOWERCASE))]
+public readonly string $email, // ' ІВАН@Example.COM ' → 'іван@example.com'
+```
+
 ## Null Handling
 
 Returns `null` for `null` input.

@@ -33,8 +33,8 @@ final class TrimCast implements CastsValue, ProvidesJsonSchema
         $str = trim(\is_string($value) ? $value : ScalarString::of($value, 'TrimCast'));
 
         return match ($this->transform) {
-            self::LOWERCASE => strtolower($str),
-            self::UPPERCASE => strtoupper($str),
+            self::LOWERCASE => mb_strtolower($str, 'UTF-8'),
+            self::UPPERCASE => mb_strtoupper($str, 'UTF-8'),
             default => $str,
         };
     }

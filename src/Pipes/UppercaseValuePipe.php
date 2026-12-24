@@ -10,6 +10,6 @@ final class UppercaseValuePipe implements ValuePipe
 {
     public function handle(#[\SensitiveParameter] mixed $value, string $paramName, callable $next): mixed
     {
-        return $next(is_string($value) ? mb_strtoupper($value) : $value);
+        return $next(is_string($value) ? mb_strtoupper($value, 'UTF-8') : $value);
     }
 }

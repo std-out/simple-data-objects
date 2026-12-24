@@ -11,6 +11,9 @@ use StdOut\SimpleDataObjects\Laravel\AsDataCollection;
 use StdOut\SimpleDataObjects\Laravel\DataCollectionCast;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableItemData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableSecretData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ComparableValuesData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\LedgerEntryData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\SealedEventData;
 use StdOut\SimpleDataObjects\TypedDataCollection;
 
 /**
@@ -129,5 +132,30 @@ class DataCollectionCastTest extends TestCase
 
         $this->assertTrue($cast->compare($this->model(), 'secrets', $raw('4111111111111111'), $raw('4111111111111111')));
         $this->assertFalse($cast->compare($this->model(), 'secrets', $raw('4111111111111111'), $raw('4000000000000002')));
+    }
+
+    public function test_get_keeps_every_digit_of_a_big_integer(): void
+    {
+        $items = (new DataCollectionCast(LedgerEntryData::class))->get($this->model(), 'items', '[{"reference":12345678901234567890}]', []);
+
+        $this->assertSame('12345678901234567890', $items[0]->reference);
+    }
+
+    public function test_compare_matches_equal_objects_held_without_a_cast(): void
+    {
+        $cast = new DataCollectionCast(ComparableValuesData::class);
+        $items = static fn (string $date): array => [['value' => new \DateTimeImmutable($date)]];
+
+        $this->assertTrue($cast->compare($this->model(), 'items', $items('2024-01-01'), $items('2024-01-01')));
+        $this->assertFalse($cast->compare($this->model(), 'items', $items('2024-01-01'), $items('2024-01-02')));
+    }
+
+    public function test_compare_matches_equal_objects_next_to_an_encrypted_field(): void
+    {
+        $cast = new DataCollectionCast(SealedEventData::class);
+        $items = static fn (string $date): array => [new SealedEventData('abc', new \DateTimeImmutable($date))];
+
+        $this->assertTrue($cast->compare($this->model(), 'items', $items('2024-01-01'), $items('2024-01-01')));
+        $this->assertFalse($cast->compare($this->model(), 'items', $items('2024-01-01'), $items('2024-01-02')));
     }
 }
