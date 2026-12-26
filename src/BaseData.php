@@ -539,6 +539,12 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
 
         $encryptions = EncryptedCast::$encryptions;
         $a = $this->toArray();
+
+        if (EncryptedCast::$encryptions !== $encryptions) {
+            return Equivalence::between(SerializerCompiler::comparable($this), SerializerCompiler::comparable($other))
+                || $a === $other->toArray();
+        }
+
         $b = $other->toArray();
 
         return $a === $b

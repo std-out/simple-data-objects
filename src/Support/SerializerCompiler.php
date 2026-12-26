@@ -152,6 +152,14 @@ final class SerializerCompiler
             }
 
             $key = var_export($param->outputName, true);
+            $holdsScalar = PrivateProperty::holdsScalar($class, $param->phpName);
+
+            if ($holdsScalar && $param->caster === null && ! $param->ignoreIfNull) {
+                $body .= "    \$r[{$key}] = ".PrivateProperty::readExpression($class, $param->phpName).";\n";
+
+                continue;
+            }
+
             $body .= '    $v = '.PrivateProperty::readExpression($class, $param->phpName).";\n";
 
             $assign = match (true) {
@@ -161,6 +169,7 @@ final class SerializerCompiler
                     .'    }',
                 $comparable && $param->caster instanceof EncryptedCast => "\$r[{$key}] = \$v === null ? null : (string) \$v;",
                 $param->caster !== null => "\$r[{$key}] = \$p[{$i}]->caster->set(\$v);",
+                $holdsScalar => "\$r[{$key}] = \$v;",
                 $param->isPlain => "\$r[{$key}] = \$v === null || \\is_scalar(\$v) ? \$v : {$normalize}(\$v, {$contextExport});",
                 default => "\$r[{$key}] = {$normalize}(\$v, {$contextExport});",
             };

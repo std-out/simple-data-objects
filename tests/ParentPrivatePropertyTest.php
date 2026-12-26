@@ -137,7 +137,7 @@ class ParentPrivatePropertyTest extends TestCase
         }
 
         $this->assertStringContainsString('PrivateProperty::read($o, \\'.ParentPrivateData::class."::class, 'token')", $source(ParentPrivateGrandchildData::class));
-        $this->assertStringContainsString('$v = $o->label;', $source(ParentPrivateGrandchildData::class));
+        $this->assertStringContainsString("\$r['label'] = \$o->label;", $source(ParentPrivateGrandchildData::class));
         $this->assertStringContainsString('$v = $o->title;', $source(UnstoredParameterData::class));
     }
 

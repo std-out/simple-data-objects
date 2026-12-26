@@ -50,7 +50,7 @@ class InferRulesTest extends TestCase
 
     public function test_enum_field_infers_rule_enum_instance(): void
     {
-        $rules = MetadataRegistry::get(InferredEnumData::class)->validationRules;
+        [, $rules] = MetadataRegistry::get(InferredEnumData::class)->validationInput([]);
 
         $this->assertSame('required', $rules['status'][0]);
         $this->assertInstanceOf(Enum::class, $rules['status'][1]);

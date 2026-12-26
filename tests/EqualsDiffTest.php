@@ -12,6 +12,7 @@ use StdOut\SimpleDataObjects\Laravel\DataObjectCast;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ComparableValuesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EncryptedAuditedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EncryptedGraphData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\EncryptedOverrideData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\KeyringCardData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SealedEventData;
@@ -137,6 +138,14 @@ class EqualsDiffTest extends TestCase
         $this->assertFalse($a->equals(new SecretData('abd')));
     }
 
+    public function test_equals_respects_an_overridden_output_without_the_encrypted_field(): void
+    {
+        $a = new EncryptedOverrideData('Alice', 'a');
+
+        $this->assertTrue($a->equals(new EncryptedOverrideData('Alice', 'b')));
+        $this->assertFalse($a->equals(new EncryptedOverrideData('Bob', 'b')));
+    }
+
     public function test_diff_ignores_reencryption_and_reports_ciphertext_of_changed_fields(): void
     {
         $a = new KeyringCardData('4111111111111111', 'ALICE');
@@ -163,7 +172,7 @@ class EqualsDiffTest extends TestCase
         $this->assertTrue((new DataObjectCast(EncryptedAuditedData::class))->compare($model, 'secret', $a, $b));
         $this->assertTrue((new DataCollectionCast(EncryptedAuditedData::class))->compare($model, 'secrets', [$a], [$b]));
 
-        $this->assertCount(16, EncryptedAuditedData::$audited);
+        $this->assertCount(15, EncryptedAuditedData::$audited);
 
         foreach (EncryptedAuditedData::$audited as $token) {
             $this->assertStringNotContainsString('audited-secret', $token);

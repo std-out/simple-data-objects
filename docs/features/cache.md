@@ -127,9 +127,9 @@ Clears both in-memory and on-disk cache. Run this after deploying new DTO classe
 
 ## Limitations
 
-Classes whose metadata includes non-exportable objects (Laravel `Rule` instances, closures) fall back to in-memory cache only. String rules are always cacheable.
+Classes whose metadata includes non-exportable objects (Laravel `Rule` instances, closures) fall back to in-memory cache only. String rules and the enum rules that [`#[InferRules]`](../attributes/infer-rules.md) derives are always cacheable.
 
-Classes using [`EncryptedCast`](../casts/encrypted.md) also fall back to in-memory cache only — by design: persisting the cast would write its key material to disk in plaintext.
+Classes using [`EncryptedCast`](../casts/encrypted.md) are cached when every key is given by reference (`env:`, `provider:` or `keyring:`). The file stores the variable or class name, and each process resolves the key when it loads the file. A cast with a literal `key:` keeps the class in the in-memory cache only, because persisting it would write the key to disk in plaintext.
 
 ```php
 // ✅ Cacheable

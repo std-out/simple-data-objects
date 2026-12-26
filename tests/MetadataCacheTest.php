@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Tests;
 
+use Illuminate\Validation\Rules\Enum;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Casts\EncryptedCast;
 use StdOut\SimpleDataObjects\Support\ClassMeta;
@@ -17,6 +19,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\ContextHiddenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\EventData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\HybridData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredEnumData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\InferredEnumHolderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\InferredNestedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NoConstructorData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NonExportableData;
@@ -24,6 +27,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\ObjectDefaultData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ProductData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SecretData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 
 class MetadataCacheTest extends TestCase
@@ -307,14 +311,43 @@ class MetadataCacheTest extends TestCase
         $this->assertNotEmpty(glob($this->cacheDir.'/*.meta.php'));
     }
 
-    public function test_inferred_enum_rule_skips_file_persistence(): void
+    public function test_a_class_with_an_inferred_enum_rule_is_served_from_the_cache_file(): void
     {
+        $failures = static function (): array {
+            $failures = [];
+
+            foreach ([[InferredEnumData::class, 'status'], [InferredEnumHolderData::class, 'order.status']] as [$class, $key]) {
+                try {
+                    $class::validate($class === InferredEnumData::class ? ['status' => 'nope'] : ['order' => ['status' => 'nope']]);
+                } catch (ValidationException $e) {
+                    $failures[$class] = [$e->errors()[$key], $e->validator->failed()[$key]];
+                }
+            }
+
+            return $failures;
+        };
+        $expected = array_fill_keys(
+            [InferredEnumData::class, InferredEnumHolderData::class],
+            [['The selected status is invalid.'], [Enum::class => []]],
+        );
+        $expected[InferredEnumHolderData::class][0] = ['The selected order.status is invalid.'];
+
+        $this->assertSame($expected, $failures());
+
         MetadataRegistry::setStoragePath($this->cacheDir);
 
-        InferredEnumData::from(['status' => 'active']);
+        foreach ([1, 2] as $process) {
+            MetadataRegistry::flush();
 
-        $files = glob($this->cacheDir.'/*.php');
-        $this->assertEmpty($files);
+            $this->assertSame($expected, $failures());
+        }
+
+        foreach ([InferredEnumData::class, InferredEnumHolderData::class] as $class) {
+            $this->assertTrue(MetadataRegistry::isPersisted($class));
+            $this->assertArrayHasKey($class, HydratorCompiler::$hydrators);
+        }
+
+        $this->assertSame(Status::Active, InferredEnumHolderData::fromValidated(['order' => ['status' => 'active']])->order->status);
     }
 
     public function test_persist_silently_skips_when_file_put_contents_fails(): void

@@ -17,6 +17,12 @@ final class PipelineRunner
      */
     private static array $instances = [];
 
+    /** @var array<string, array<string, \Closure(array<mixed>): array<mixed>>> */
+    private static array $pipelines = [];
+
+    /** @var array<string, array<string, \Closure(mixed): mixed>> */
+    private static array $valuePipelines = [];
+
     /**
      * Class-level: transforms the full input array through DataPipe instances.
      *
@@ -31,7 +37,7 @@ final class PipelineRunner
             return $data;
         }
 
-        $pipeline = array_reduce(
+        $pipeline = self::$pipelines[$dataClass][implode('|', $pipes)] ??= array_reduce(
             array_reverse($pipes),
             static fn (callable $next, string $pipeClass): \Closure => static fn (#[\SensitiveParameter] array $d): array => self::instance($pipeClass)->handle($d, $dataClass, $next),
             static fn (#[\SensitiveParameter] array $d): array => $d,
@@ -51,7 +57,7 @@ final class PipelineRunner
             return $value;
         }
 
-        $pipeline = array_reduce(
+        $pipeline = self::$valuePipelines[$paramName][implode('|', $pipes)] ??= array_reduce(
             array_reverse($pipes),
             static fn (callable $next, string $pipeClass): \Closure => static fn (#[\SensitiveParameter] mixed $v): mixed => self::instance($pipeClass)->handle($v, $paramName, $next),
             static fn (#[\SensitiveParameter] mixed $v): mixed => $v,

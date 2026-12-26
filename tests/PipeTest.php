@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Tests;
 
 use PHPUnit\Framework\TestCase;
+use StdOut\SimpleDataObjects\Contracts\DataPipe;
+use StdOut\SimpleDataObjects\Contracts\ValuePipe;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Support\PipelineRunner;
 use StdOut\SimpleDataObjects\Tests\Fixtures\AppendSuffixPipe;
@@ -103,6 +105,33 @@ class PipeTest extends TestCase
         );
 
         $this->assertSame('ALICE_ok', $result['name']);
+    }
+
+    public function test_pipeline_runner_keeps_pipelines_of_different_contexts_and_pipe_lists_apart(): void
+    {
+        $dataPipe = new class implements DataPipe
+        {
+            public function handle(array $data, string $dataClass, callable $next): array
+            {
+                return $next([...$data, $dataClass]);
+            }
+        };
+        $valuePipe = new class implements ValuePipe
+        {
+            public function handle(mixed $value, string $paramName, callable $next): mixed
+            {
+                return $next($value.$paramName);
+            }
+        };
+
+        foreach ([1, 2] as $hydration) {
+            $this->assertSame(['A'], PipelineRunner::run([], 'A', [$dataPipe::class]));
+            $this->assertSame(['A', 'A'], PipelineRunner::run([], 'A', [$dataPipe::class, $dataPipe::class]));
+            $this->assertSame(['B'], PipelineRunner::run([], 'B', [$dataPipe::class]));
+            $this->assertSame('>a', PipelineRunner::runOnValue('>', 'a', [$valuePipe::class]));
+            $this->assertSame('>aa', PipelineRunner::runOnValue('>', 'a', [$valuePipe::class, $valuePipe::class]));
+            $this->assertSame('>b', PipelineRunner::runOnValue('>', 'b', [$valuePipe::class]));
+        }
     }
 
     public function test_pipeline_runner_empty_pipes_returns_data_unchanged(): void

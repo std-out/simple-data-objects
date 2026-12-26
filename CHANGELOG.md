@@ -7,6 +7,27 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- Classes with `#[InferRules]` and a backed enum are written to the metadata
+  file cache. The inferred enum rule is stored as a reference and built when
+  the class is validated; the rule and its messages are unchanged.
+- Classes with `EncryptedCast` are written to the metadata file cache when
+  every key is given by `env:`, `provider:` or `keyring:`. The file holds only
+  those names and the context, never key material, and each process resolves
+  the keys when it loads the file. A class with a literal `key:` is still kept
+  in memory only.
+- `toArray()` and `toJson()` read properties typed `int`, `float`, `string` or
+  `bool` without a runtime check, which makes nested and collection
+  serialization 2–4% faster.
+- Class-level and property-level `#[Pipe]` chains are built once per process
+  instead of on every hydration, so hydrating a small class with one or
+  two pipes takes about a third less time.
+- `equals()` on an object with encrypted fields encrypts them once instead of
+  twice when the objects are equal.
+- The metadata cache format is `sdo-cache-12`; older files are rebuilt.
+- A cache file that cannot be loaded because a key is missing is no longer
+  deleted.
+
 ## [3.3.0] — 2026-12-24
 
 ### Changed

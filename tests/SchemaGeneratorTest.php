@@ -26,6 +26,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\SchemaRulesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SecretData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TeamData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\TicketData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\UncompilableRuleData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UntypedFieldData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ValidatedUserData;
@@ -267,10 +268,12 @@ class SchemaGeneratorTest extends TestCase
 
     public function test_non_string_rule_entries_are_silently_skipped(): void
     {
-        $schema = InferredEnumData::jsonSchema();
+        $this->assertSame(['type' => 'string'], UncompilableRuleData::jsonSchema()['properties']['name']);
+    }
 
-        $this->assertSame('string', $schema['properties']['status']['type']);
-        $this->assertArrayHasKey('enum', $schema['properties']['status']);
+    public function test_an_inferred_enum_rule_does_not_change_the_enum_schema(): void
+    {
+        $this->assertSame(['type' => 'string', 'enum' => ['active', 'inactive']], InferredEnumData::jsonSchema()['properties']['status']);
     }
 
     public function test_completely_untyped_field_gets_an_open_schema(): void

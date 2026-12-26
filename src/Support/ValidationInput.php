@@ -35,7 +35,7 @@ final class ValidationInput
             ? [$prepared, self::expandCollectionWildcards($prepared, $input->rules)]
             : $input->expandAlongPaths($prepared);
 
-        return [$prepared, $rules, $materialized ?? $data];
+        return [$prepared, InferredEnumRule::resolve($rules), $materialized ?? $data];
     }
 
     /**
