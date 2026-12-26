@@ -11,6 +11,8 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\ContextHiddenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ContextNestedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NullableFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalIgnoredData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\RetypedPropertyData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\UnstoredParameterData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 
 class SerializerCompilerTest extends TestCase
@@ -23,6 +25,20 @@ class SerializerCompilerTest extends TestCase
     private static function nested(): ContextNestedData
     {
         return new ContextNestedData('label', new ContextHiddenData('Alice', 'note', 'secret'));
+    }
+
+    public function test_only_properties_of_a_scalar_type_are_read_without_a_check(): void
+    {
+        $source = static fn (string $class): string => SerializerCompiler::generate($class, MetadataRegistry::get($class));
+
+        $this->assertStringNotContainsString('is_scalar', $source(UserData::class));
+        $this->assertStringContainsString("\$r['label'] = \$o->label;", $source(RetypedPropertyData::class));
+        $this->assertStringContainsString('is_scalar', $source(UnstoredParameterData::class));
+
+        $data = new RetypedPropertyData('active', 'a');
+        $data->label = 'b';
+
+        $this->assertSame(['status' => 'active', 'label' => 'b'], $data->toArray());
     }
 
     public function test_undeclared_contexts_share_one_compiled_serializer_and_the_cache_is_bounded(): void

@@ -12,7 +12,7 @@ final class MetadataRegistry
      */
     private const string FILE_SUFFIX = '.meta.php';
 
-    private const string FORMAT = 'sdo-cache-11';
+    private const string FORMAT = 'sdo-cache-12';
 
     /** @var array<string, ClassMeta> */
     private static array $cache = [];
@@ -123,12 +123,13 @@ final class MetadataRegistry
             if ($cached instanceof ClassMeta) {
                 return $cached;
             }
-
-            @unlink($file);
         }
 
         $meta = ClassMetaFactory::build($class);
-        self::persist($class, $file, $meta);
+
+        if (! self::persist($class, $file, $meta) && is_file($file)) {
+            @unlink($file);
+        }
 
         return $meta;
     }
@@ -152,7 +153,7 @@ final class MetadataRegistry
             return false;
         }
 
-        $export = var_export($meta, true);
+        $export = MetadataExporter::export($meta);
         $hydrator = HydratorCompiler::generate($class, $meta);
         $serializer = SerializerCompiler::generate($class, $meta);
 
@@ -189,13 +190,14 @@ final class MetadataRegistry
 
     /**
      * Only classes whose entire metadata graph supports var_export() can be
-     * persisted. Casters must implement __set_state(); rule objects (e.g.
+     * persisted. Casters must implement __set_state(), except EncryptedCast,
+     * which is stored as a reference to its key; rule objects (e.g.
      * Illuminate Rule instances) are not exportable — only string rules are.
      */
     private static function isExportable(ClassMeta $meta): bool
     {
         foreach ($meta->parameters as $param) {
-            if ($param->caster !== null && ! method_exists($param->caster, '__set_state')) {
+            if ($param->caster !== null && ! MetadataExporter::canExport($param->caster)) {
                 return false;
             }
 

@@ -19,10 +19,9 @@ use StdOut\SimpleDataObjects\Support\Redactor;
 /**
  * Authenticated encryption using libsodium.
  *
- * Deliberately NOT exportable to the metadata file cache (no __set_state):
- * exporting would write the key material to disk in plaintext. Classes using
- * this cast still get the in-memory metadata cache; only file persistence
- * is skipped.
+ * Deliberately has no __set_state(): var_export() would write the key material
+ * to the metadata file cache in plaintext. The cache stores referenceSource()
+ * instead, which exists only when no literal $key was given.
  */
 final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchema
 {
@@ -43,6 +42,9 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
     private readonly bool $hasExplicitContext;
 
     private string $associatedData;
+
+    /** @var array{env: ?string, provider: ?string, keyring: ?string}|null */
+    private readonly ?array $keyReferences;
 
     /** @internal */
     public static int $encryptions = 0;
@@ -93,6 +95,7 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
             $this->keyring = new \SensitiveParameterValue($keys);
         }
 
+        $this->keyReferences = $key === null ? ['env' => $env, 'provider' => $provider, 'keyring' => $keyring] : null;
         $this->hasExplicitContext = $context !== null;
         $this->associatedData = $context ?? '';
     }
@@ -170,6 +173,22 @@ final class EncryptedCast implements BindsToField, CastsValue, ProvidesJsonSchem
     public function needsReencryption(string $value): bool
     {
         return $this->keyring !== null && ! str_starts_with($value, self::PREFIX.$this->currentKeyId.':');
+    }
+
+    /** @internal */
+    public function referenceSource(): ?string
+    {
+        if ($this->keyReferences === null) {
+            return null;
+        }
+
+        $arguments = [];
+
+        foreach ([...$this->keyReferences, 'context' => $this->associatedData] as $name => $value) {
+            $arguments[] = "{$name}: ".var_export($value, true);
+        }
+
+        return 'new \\'.self::class.'('.implode(', ', $arguments).')';
     }
 
     /** Prevents the derived key from leaking through serialize(). */

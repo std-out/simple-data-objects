@@ -130,7 +130,7 @@ Use a key of **32 random bytes** (for example `base64_encode(random_bytes(32))`)
 
 The cast keeps key material out of the places the library controls:
 
-- **Never written to the metadata file cache.** `EncryptedCast` deliberately does not implement `__set_state()`, so classes using it are excluded from [file-based metadata persistence](../features/cache.md) — only the in-memory cache applies. Exporting the cast would write the key to disk in plaintext.
+- **Never written to the metadata file cache.** `EncryptedCast` deliberately does not implement `__set_state()`. For a cast that gets its keys from `env:`, `provider:` or `keyring:`, the [file cache](../features/cache.md) stores only those names and the `context:`, and every process resolves the keys again when it loads the file. A class with a literal `key:`, also one next to `keyring:`, is excluded from the file cache and uses the in-memory cache only.
 - **Not serializable.** `serialize()` on the cast throws a `LogicException`.
 - **Hidden from every dump.** The derived key is held in a `\SensitiveParameterValue`, so `var_dump()`, `print_r()`, `var_export()`, `(array)` casts and `json_encode()` of the cast, or of metadata that contains it, never show it. The constructor parameter and the values passed to `get()` / `set()` are marked `#[\SensitiveParameter]`, so neither the key nor the plaintext appears in stack traces.
 

@@ -71,19 +71,30 @@ final class PrivateProperty
 
     public static function readExpression(string $class, string $name): string
     {
-        $owner = $class;
-
-        while (! property_exists($owner, $name)) {
-            $owner = get_parent_class($owner);
-
-            if ($owner === false) {
-                return "\$o->{$name}";
-            }
-        }
+        $owner = self::owner($class, $name) ?? $class;
 
         return $owner === $class
             ? "\$o->{$name}"
             : "\\StdOut\\SimpleDataObjects\\Support\\PrivateProperty::read(\$o, \\{$owner}::class, '{$name}')";
+    }
+
+    public static function holdsScalar(string $class, string $name): bool
+    {
+        $owner = self::owner($class, $name);
+        $type = $owner === null ? null : new \ReflectionProperty($owner, $name)->getType();
+
+        return $type instanceof \ReflectionNamedType && in_array($type->getName(), ['int', 'float', 'string', 'bool'], true);
+    }
+
+    private static function owner(string $class, string $name): ?string
+    {
+        for ($owner = $class; $owner !== false; $owner = get_parent_class($owner)) {
+            if (property_exists($owner, $name)) {
+                return $owner;
+            }
+        }
+
+        return null;
     }
 
     /** @return class-string|null */

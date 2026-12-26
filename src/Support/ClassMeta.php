@@ -219,7 +219,7 @@ final class ClassMeta
     public function validationInput(#[\SensitiveParameter] array $data): array
     {
         if ($this->validationAliases === [] && ! $this->cascadesNestedRules) {
-            return [$data, $this->validationRules, $data];
+            return [$data, InferredEnumRule::resolve($this->validationRules), $data];
         }
 
         return ValidationInput::prepare($this, $data);

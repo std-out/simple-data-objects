@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace StdOut\SimpleDataObjects\Support;
 
-use Illuminate\Validation\Rule;
 use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionProperty;
@@ -60,9 +59,9 @@ final class RuleInferrer
         }
 
         if ($enumClass !== null) {
-            // Rule::enum() needs tryFrom(), so a pure enum is matched by case name, as hydration does.
+            // Laravel's enum rule needs tryFrom(), so a pure enum is matched by case name, as hydration does.
             return [...$presence, is_subclass_of($enumClass, \BackedEnum::class)
-                ? Rule::enum($enumClass)
+                ? InferredEnumRule::reference($enumClass)
                 : 'in:'.implode(',', array_map(static fn (\UnitEnum $case): string => $case->name, $enumClass::cases()))];
         }
 
