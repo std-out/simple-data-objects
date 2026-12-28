@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Tests;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RoundingMode;
 use StdOut\SimpleDataObjects\Casts\MoneyCast;
+use StdOut\SimpleDataObjects\Support\MetadataRegistry;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ExactMoneyData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderWithMoneyData;
 use StdOut\SimpleDataObjects\ValueObjects\Money;
 
@@ -47,6 +51,8 @@ class MoneyCastTest extends TestCase
         $this->assertSame('0.005', (new Money(5, 'BHD'))->toDecimal(3));
         $this->assertSame('-12.34', (new Money(-1234, 'USD'))->toDecimal());
         $this->assertSame('100', (new Money(1, 'X'))->toDecimal(-2));
+        $this->assertSame('0', (new Money(0, 'X'))->toDecimal(-2));
+        $this->assertSame('900719925474099300', (new Money(9007199254740993, 'X'))->toDecimal(-2));
     }
 
     public function test_money_equals(): void
@@ -272,6 +278,109 @@ class MoneyCastTest extends TestCase
             } catch (InvalidArgumentException $e) {
                 $this->assertSame('Decimal amount exceeds the supported range of minor units.', $e->getMessage());
             }
+        }
+    }
+
+    public function test_reject_mode_accepts_only_exact_amounts(): void
+    {
+        $cast = new MoneyCast('USD', rounding: null);
+
+        foreach (['1.50' => 150, '1.500' => 150, '-1.500' => -150, '1.5' => 150, '1' => 100, '1.' => 100, '.5' => 50, '92233720368547758.0700' => PHP_INT_MAX] as $amount => $minorUnits) {
+            $this->assertSame($minorUnits, $cast->get((string) $amount)?->amount);
+        }
+
+        $this->assertSame(1005, $cast->get(1005)?->amount);
+
+        foreach (['1.005', '-1.005', '1.5001', '0.001', '92233720368547758.071'] as $amount) {
+            foreach ([$amount, ['amount' => $amount]] as $value) {
+                try {
+                    $cast->get($value);
+                    $this->fail("Expected {$amount} to be rejected.");
+                } catch (InvalidArgumentException $e) {
+                    $this->assertSame('Decimal amount has more than 2 fraction digits.', $e->getMessage());
+                }
+            }
+        }
+
+        $this->assertSame(5, new MoneyCast('JPY', 0, null)->get('5.0')?->amount);
+    }
+
+    /** @return iterable<string, array{RoundingMode, list<int>}> */
+    public static function roundingModes(): iterable
+    {
+        yield 'HalfAwayFromZero' => [RoundingMode::HalfAwayFromZero, [100, 101, 102, 101, -101, -102, -101]];
+        yield 'HalfTowardsZero' => [RoundingMode::HalfTowardsZero, [100, 100, 101, 101, -100, -101, -101]];
+        yield 'HalfEven' => [RoundingMode::HalfEven, [100, 100, 102, 101, -100, -102, -101]];
+        yield 'HalfOdd' => [RoundingMode::HalfOdd, [100, 101, 101, 101, -101, -101, -101]];
+        yield 'TowardsZero' => [RoundingMode::TowardsZero, [100, 100, 101, 100, -100, -101, -100]];
+        yield 'AwayFromZero' => [RoundingMode::AwayFromZero, [101, 101, 102, 101, -101, -102, -101]];
+        yield 'NegativeInfinity' => [RoundingMode::NegativeInfinity, [100, 100, 101, 100, -101, -102, -101]];
+        yield 'PositiveInfinity' => [RoundingMode::PositiveInfinity, [101, 101, 102, 101, -100, -101, -100]];
+    }
+
+    /** @param  list<int>  $expected */
+    #[DataProvider('roundingModes')]
+    public function test_excess_digits_are_rounded_by_the_chosen_mode(RoundingMode $mode, array $expected): void
+    {
+        $cast = new MoneyCast('USD', rounding: $mode);
+        $amounts = ['1.0049', '1.005', '1.015', '1.00501', '-1.005', '-1.015', '-1.00501'];
+
+        $this->assertSame($expected, array_map(static fn (string $amount): ?int => $cast->get($amount)?->amount, $amounts));
+        $this->assertSame(150, $cast->get('1.500')?->amount);
+        $this->assertSame(PHP_INT_MAX, $cast->get('92233720368547758.070')?->amount);
+    }
+
+    public function test_the_largest_amount_is_rejected_only_when_it_is_rounded_up(): void
+    {
+        $this->assertSame(PHP_INT_MAX, new MoneyCast('USD', rounding: RoundingMode::TowardsZero)->get('92233720368547758.079')?->amount);
+        $this->assertSame(-PHP_INT_MAX, new MoneyCast('USD', rounding: RoundingMode::PositiveInfinity)->get('-92233720368547758.079')?->amount);
+
+        $this->expectExceptionMessage('Decimal amount exceeds the supported range of minor units.');
+
+        new MoneyCast('USD', rounding: RoundingMode::NegativeInfinity)->get('-92233720368547758.071');
+    }
+
+    public function test_a_half_is_rounded_to_an_even_digit_when_there_are_no_kept_digits(): void
+    {
+        $cast = new MoneyCast('JPY', 0, RoundingMode::HalfEven);
+
+        $this->assertSame([0, 2, 2], [$cast->get('.5')?->amount, $cast->get('1.5')?->amount, $cast->get('2.5')?->amount]);
+    }
+
+    public function test_set_state_reads_the_mode_and_defaults_to_the_one_of_older_caches(): void
+    {
+        $state = ['currency' => 'USD', 'decimals' => 2];
+
+        $this->assertSame(101, MoneyCast::__set_state($state)->get('1.005')?->amount);
+        $this->assertSame(100, MoneyCast::__set_state($state + ['rounding' => RoundingMode::HalfEven])->get('1.005')?->amount);
+
+        $this->expectExceptionMessage('fraction digits');
+
+        MoneyCast::__set_state($state + ['rounding' => null])->get('1.005');
+    }
+
+    public function test_the_mode_survives_the_metadata_cache_and_reports_a_field_error(): void
+    {
+        $dir = sys_get_temp_dir().'/sdo_money_'.bin2hex(random_bytes(6));
+
+        try {
+            foreach ([1, 2] as $_) {
+                MetadataRegistry::flush();
+                MetadataRegistry::setStoragePath($dir);
+
+                $data = ExactMoneyData::from(['price' => '1.500', 'tax' => '1.005']);
+
+                $this->assertSame([150, 100], [$data->price->amount, $data->tax?->amount]);
+                $this->assertSame(
+                    ['price' => "Invalid value for field 'price': Decimal amount has more than 2 fraction digits."],
+                    ExactMoneyData::fromResult(['price' => '1.005'])->errors(),
+                );
+                $this->assertTrue(MetadataRegistry::isPersisted(ExactMoneyData::class));
+            }
+        } finally {
+            MetadataRegistry::clearCache();
+            MetadataRegistry::setStoragePath('');
+            rmdir($dir);
         }
     }
 

@@ -299,21 +299,18 @@ class InferRulesTest extends TestCase
         }
     }
 
-    public function test_nullable_flatten_applies_prefixed_rules_only_when_present(): void
+    public function test_nullable_flatten_validates_the_parents_own_keys_only_when_one_is_present(): void
     {
-        $rules = MetadataRegistry::get(InferredNullableFlattenData::class)->validationRules;
-
-        $this->assertSame(['nullable', 'array'], $rules['address']);
-        $this->assertArrayNotHasKey('address.zip', $rules);
-        $this->assertArrayNotHasKey('zip', $rules);
+        $this->assertSame(['name' => ['required', 'string']], MetadataRegistry::get(InferredNullableFlattenData::class)->validationRules);
 
         InferredNullableFlattenData::validate(['name' => 'Alice']);
+        InferredNullableFlattenData::validate(['name' => 'Alice', 'address' => ['zip' => '0100100']]);
 
         try {
-            InferredNullableFlattenData::validate(['name' => 'Alice', 'address' => ['zip' => '0100100']]);
+            InferredNullableFlattenData::validate(['name' => 'Alice', 'zip' => '0100100']);
             $this->fail('Expected ValidationException');
         } catch (ValidationException $e) {
-            $this->assertSame(['address.street', 'address.zip'], array_keys($e->errors()));
+            $this->assertSame(['street', 'zip'], array_keys($e->errors()));
         }
     }
 

@@ -166,7 +166,7 @@ class VariadicConstructorTest extends TestCase
     }
 
     #[DataProvider('cacheStates')]
-    public function test_a_nested_variadic_class_is_reported_under_its_field(bool $warmed): void
+    public function test_a_nested_variadic_class_is_thrown_with_its_field(bool $warmed): void
     {
         if ($warmed) {
             $this->warmCache();
@@ -175,9 +175,7 @@ class VariadicConstructorTest extends TestCase
         $message = VariadicConstructorData::class.': variadic constructor parameters cannot be hydrated';
         $input = ['nested' => ['tags' => ['a']]];
 
-        $this->assertStringContainsString($message, VariadicHolderData::fromResult($input)->errors()['nested']);
-
-        foreach ([VariadicHolderData::from(...), VariadicHolderData::tryFrom(...)] as $hydrate) {
+        foreach ([VariadicHolderData::from(...), VariadicHolderData::tryFrom(...), VariadicHolderData::fromResult(...), VariadicHolderData::fromValidatedResult(...)] as $hydrate) {
             try {
                 $hydrate($input);
                 $this->fail('Expected the class error to be thrown.');

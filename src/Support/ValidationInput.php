@@ -225,10 +225,11 @@ final class ValidationInput
      * @param  list<ClassMeta>  $enclosing
      * @return array<mixed>
      */
-    private function prepareValidation(ClassMeta $meta, #[\SensitiveParameter] array $data, string $prefix, #[\SensitiveParameter] ?array &$materialized, #[\SensitiveParameter] ?array $source = null, array $enclosing = []): array
+    private function prepareValidation(ClassMeta $meta, #[\SensitiveParameter] array $data, string $prefix, #[\SensitiveParameter] ?array &$materialized, #[\SensitiveParameter] ?array $source = null, array $enclosing = [], bool $addsRules = false): array
     {
         $source ??= $data;
         $sent = [];
+        $movedKeys = [];
 
         foreach ($meta->validationAliases as $primary => $aliases) {
             if (array_key_exists($primary, $source)) {
@@ -247,6 +248,7 @@ final class ValidationInput
 
             if (self::readsKey($enclosing, $primary)) {
                 $this->addRulesUnder($meta, $prefix, $primary, $alias);
+                $movedKeys[] = ClassMeta::ruleKey($primary);
 
                 continue;
             }
@@ -256,6 +258,10 @@ final class ValidationInput
             }
 
             $data[$primary] = $data[$alias];
+        }
+
+        if ($addsRules) {
+            $this->addRules($meta, $data, $prefix, $movedKeys);
         }
 
         if (! $meta->cascadesNestedRules) {
@@ -272,12 +278,11 @@ final class ValidationInput
             $presenceDependent = $param->allowsNull || $param->hasDefault || $param->isOptional;
 
             if ($param->flatten) {
-                $rules = $this->rules;
-                $data = $this->prepareNestedValidation((string) $param->nestedDataClass, $data, $prefix, $materialized, $source, [...$enclosing, $meta]);
-
-                if ($presenceDependent) {
-                    $this->rules = $rules;
+                if (! $presenceDependent || ! ValueCaster::flattenAbsent($param, $source)) {
+                    $data = $this->prepareNestedValidation((string) $param->nestedDataClass, $data, $prefix, $materialized, $source, [...$enclosing, $meta], $presenceDependent);
                 }
+
+                continue;
             }
 
             if (! isset($data[$name])) {
@@ -355,7 +360,7 @@ final class ValidationInput
      * @param  list<ClassMeta>  $enclosing
      * @return array<mixed>
      */
-    private function prepareNestedValidation(string $class, #[\SensitiveParameter] array $data, string $prefix, #[\SensitiveParameter] ?array &$materialized, #[\SensitiveParameter] ?array $source = null, array $enclosing = []): array
+    private function prepareNestedValidation(string $class, #[\SensitiveParameter] array $data, string $prefix, #[\SensitiveParameter] ?array &$materialized, #[\SensitiveParameter] ?array $source = null, array $enclosing = [], bool $addsRules = false): array
     {
         $meta = MetadataRegistry::get($class);
 
@@ -370,12 +375,41 @@ final class ValidationInput
 
             $meta = MetadataRegistry::get($target);
 
-            foreach ($meta->validationRules as $key => $rule) {
-                $this->rules[$prefix.$key] = $rule;
+            if (! $addsRules) {
+                foreach ($meta->validationRules as $key => $rule) {
+                    $this->rules[$prefix.$key] = $rule;
+                }
             }
         }
 
-        return $this->prepareValidation($meta, $data, $prefix, $materialized, $source, $enclosing);
+        return $this->prepareValidation($meta, $data, $prefix, $materialized, $source, $enclosing, $addsRules);
+    }
+
+    /**
+     * @param  array<mixed>  $data
+     * @param  list<string>  $movedKeys
+     */
+    private function addRules(ClassMeta $meta, #[\SensitiveParameter] array $data, string $prefix, array $movedKeys): void
+    {
+        foreach ($meta->validationRules as $key => $keyRules) {
+            if (array_any($movedKeys, static fn (string $moved): bool => self::isAtOrUnder($key, $moved))) {
+                continue;
+            }
+
+            $rules = $this->rules[$prefix.$key] ?? [];
+            $isAbsent = ! array_key_exists(self::inputKey((string) preg_replace('/(?<!\\\\)\..*/s', '', $key)), $data);
+
+            $this->rules[$prefix.$key] = match (true) {
+                $isAbsent && in_array('sometimes', $rules, true) => $keyRules,
+                $isAbsent && $rules !== [] && in_array('sometimes', $keyRules, true) => $rules,
+                default => self::mergeRules($rules, $keyRules),
+            };
+        }
+    }
+
+    private static function isAtOrUnder(string $key, string $parent): bool
+    {
+        return $key === $parent || str_starts_with($key, "{$parent}.");
     }
 
     private function addRulesUnder(ClassMeta $meta, string $prefix, string|int $primary, string|int $alias): void
@@ -384,7 +418,7 @@ final class ValidationInput
         $to = $prefix.ClassMeta::ruleKey($alias);
 
         foreach ($meta->validationRules as $key => $keyRules) {
-            if ($key === $from || str_starts_with($key, "{$from}.")) {
+            if (self::isAtOrUnder($key, $from)) {
                 $sentKey = $to.substr($key, strlen($from));
                 $this->rules[$sentKey] = self::mergeRules($this->rules[$sentKey] ?? [], $keyRules);
                 $this->mergedKeys[$sentKey] = true;

@@ -43,7 +43,7 @@ PriceData::from(['amount' => '9.99'])->amount; // 9.99 (float)
 
 ### INF and NAN
 
-`json_decode('1e400')` yields `INF`, which `toJson()` cannot encode. `FloatCast` rejects `INF`, `-INF` and `NAN` at hydration with `InvalidArgumentException` (`tryFrom()` returns `null`). Pass `finite: false` to let them through:
+`json_decode('1e400')` yields `INF`, which `toJson()` cannot encode. `FloatCast` rejects `INF`, `-INF` and `NAN` at hydration with `InvalidArgumentException` (`tryFrom()` returns `null`). A `float` property without a cast rejects them too. Pass `finite: false` to let them through:
 
 ```php
 #[Cast(new FloatCast(finite: false))]

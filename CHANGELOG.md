@@ -7,6 +7,44 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.6.0] — 2026-12-28
+
+### Added
+- `MoneyCast` takes `rounding`: a `RoundingMode` for a decimal string with
+  more fraction digits than the currency, or `null` to reject such an amount.
+  `new MoneyCast('USD', rounding: null)` accepts `'1.500'` and rejects
+  `'1.005'`. The default is unchanged: `RoundingMode::HalfAwayFromZero`.
+
+### Changed
+- **Behaviour change:** a `float` property without a cast rejects `INF`,
+  `-INF` and `NAN` with a `DataHydrationException` naming the field, like
+  `FloatCast` does. They used to be accepted, and `toJson()` then threw a
+  `JsonException`. Use `FloatCast(finite: false)` to accept them.
+- **Behaviour change:** `validate()`, `fromValidated()` and
+  `fromValidatedResult()` apply the rules of a nullable or defaulted
+  `#[Flatten]` property to the flat keys when the input holds at least one key
+  of the nested class, which is when hydration builds it. Such rules used to be
+  skipped, or applied to the keys under the property's own name, which
+  hydration does not read.
+- **Behaviour change:** `fromResult()` and `fromValidatedResult()` throw an
+  error in a data class itself wherever the class is met. A misconfigured
+  nested class used to be listed as an error of its field, and an abstract
+  class with a constructor under `$construct`, while the same mistake in
+  other places was thrown. Errors in the input are still collected.
+- The metadata cache format is `sdo-cache-14`; older files are rebuilt.
+
+### Fixed
+- `tryFrom()` throws an error in a nested data class when the field that holds
+  it is `#[Sensitive]`. Redaction used to hide the error, so it returned
+  `null`. The message names the class error and never the value.
+- With `#[InferRules]`, a defaulted, non-nullable `#[Flatten]` property no
+  longer requires a key with the property's own name, which made every flat
+  input fail validation.
+- A rule in `#[Rules]` that starts with `sdo-enum:` is passed to the validator
+  as written instead of being read as an inferred enum rule.
+- `Money::toDecimal()` with negative decimals is exact for amounts beyond the
+  precision of `float`.
+
 ## [3.5.0] — 2026-12-28
 
 ### Added
@@ -1143,7 +1181,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.5.0...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.6.0...HEAD
+[3.6.0]: https://github.com/std-out/simple-data-objects/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/std-out/simple-data-objects/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/std-out/simple-data-objects/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/std-out/simple-data-objects/compare/v3.2.0...v3.3.0

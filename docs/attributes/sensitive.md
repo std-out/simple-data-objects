@@ -31,7 +31,7 @@ class CardData extends BaseData
 
 | Channel | Behavior |
 |---|---|
-| Hydration errors | `from()`, `fromResult()` and `with()` report `Invalid value for sensitive field 'brand' of CardData.` — the rejected value and the cast's original exception are dropped |
+| Hydration errors | `from()`, `fromResult()` and `with()` report `Invalid value for sensitive field 'brand' of CardData.` — the rejected value and the cast's original exception are dropped. An error in the nested data class itself is [thrown](../features/error-accumulation.md#what-is-thrown) as `Cannot hydrate sensitive field 'brand' of CardData: …` with the class error, which never contains the value |
 | `serialize()` | Throws `LogicException` while a sensitive field is not `null`, so the value cannot reach a queue, cache or session in plaintext |
 | `var_dump()` / `print_r()` | Shows `[redacted]` instead of the value |
 | `toArray()` / `toJson()` | Unchanged — add `#[Hidden]` to exclude the field |

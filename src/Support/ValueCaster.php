@@ -62,7 +62,9 @@ final class ValueCaster
     {
         try {
             return self::cast($meta, $value);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            ConfigurationErrors::rethrowRedacted($e, $class, (string) $meta->inputNames[0]);
+
             throw DataHydrationException::invalidSensitiveValue($class, (string) $meta->inputNames[0]);
         }
     }

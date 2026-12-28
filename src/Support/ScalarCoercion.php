@@ -26,7 +26,7 @@ final class ScalarCoercion
 
         return $coerced ?? throw DataHydrationException::invalidValue(
             $field,
-            new InvalidArgumentException('Cannot convert '.get_debug_type($value)." to {$type} without loss."),
+            new InvalidArgumentException('Cannot convert '.(is_float($value) && ! is_finite($value) ? 'INF or NAN' : get_debug_type($value))." to {$type} without loss."),
         );
     }
 
@@ -65,8 +65,8 @@ final class ScalarCoercion
     public static function toFloat(#[\SensitiveParameter] mixed $value): int|float|null
     {
         return match (true) {
-            is_int($value), is_float($value) => $value,
-            is_string($value) && is_numeric($value) && is_finite((float) $value) => (float) $value,
+            is_int($value) => $value,
+            (is_float($value) || (is_string($value) && is_numeric($value))) && is_finite((float) $value) => (float) $value,
             default => null,
         };
     }

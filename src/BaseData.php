@@ -129,8 +129,9 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
     }
 
     /**
-     * Like from(), but never throws — every failure is collected into the
-     * returned result instead of aborting on the first one.
+     * Like from(), but input never makes it throw — every failure is collected
+     * into the returned result instead of aborting on the first one. An error
+     * in a data class itself is thrown, as from() and tryFrom() throw it.
      *
      * @return HydrationResult<static>
      */
@@ -151,7 +152,9 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
             $data = InputNormalizer::normalize(static::class, $data);
         } catch (DataHydrationException $e) {
             return HydrationResult::failure(['$input' => $e->getMessage()]);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            ConfigurationErrors::rethrow($e);
+
             return HydrationResult::failure(['$input' => 'Input could not be normalized.']);
         }
 
@@ -313,7 +316,8 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
 
     /**
      * fromResult(), with Rules validation errors merged into the same map
-     * (validation errors win on a key collision). Never throws.
+     * (validation errors win on a key collision). Throws only for an error in
+     * a data class itself, like fromResult().
      *
      * @return HydrationResult<static>
      */
@@ -328,7 +332,9 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
                 $data = InputNormalizer::normalize(static::class, $data);
             } catch (DataHydrationException $e) {
                 return HydrationResult::failure(['$input' => $e->getMessage()]);
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
+                ConfigurationErrors::rethrow($e);
+
                 return HydrationResult::failure(['$input' => 'Input could not be normalized.']);
             }
         }
@@ -365,7 +371,9 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
 
         try {
             [$input, $rules, $data] = $meta->validationInput($data);
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            ConfigurationErrors::rethrow($e);
+
             return HydrationResult::failure([...$pipeErrors, '$input' => 'Input could not be normalized.']);
         }
 

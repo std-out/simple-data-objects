@@ -15,9 +15,14 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\FlatAliasedOuterData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FlatDiscriminatedHolderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FlatDistinctHolderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FlatNestedHolderData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\FlatNullableHolderData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\FlatNullableOuterData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\FlatNullableSharedKeyData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\FlatRequiredCodeHolderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FlatRequiredNestedHolderData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FlatSharedKeyData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\FlatTransformedHolderData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\InferredDefaultedFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NestedRulesNameData;
 
 class FlattenValidationTest extends TestCase
@@ -60,6 +65,24 @@ class FlattenValidationTest extends TestCase
             ['items' => [], 'contacts' => [['e_mail' => 'a@example.org'], ['e_mail' => 'nope.com'], ['e_mail' => 'a@example.com', 'age' => 'x', 'unit' => 'y']]],
             ['contacts.0.e_mail', 'contacts.1.e_mail', 'contacts.2.age'],
         ];
+        yield 'nullable, primary name' => [FlatNullableHolderData::class, ['name' => 'Al', 'email' => 'nope'], ['email']];
+        yield 'nullable, alias' => [FlatNullableHolderData::class, ['name' => 'Al', 'e_mail' => 'nope'], ['e_mail']];
+        yield 'nullable, one key makes the others required' => [FlatNullableHolderData::class, ['name' => 'Al', 'unit' => 'y'], ['email']];
+        yield 'nullable, key sent as null' => [FlatNullableHolderData::class, ['name' => 'Al', 'email' => null], ['email']];
+        yield 'defaulted' => [InferredDefaultedFlattenData::class, ['name' => 'Al', 'zip' => '0100100'], ['street', 'zip']];
+        yield 'nullable inside nullable' => [FlatNullableOuterData::class, ['name' => 'A', 'e_mail' => 'nope'], ['name', 'e_mail']];
+        yield 'nullable, nested values' => [FlatNullableOuterData::class, ['holder' => $short, 'members' => [$short]], ['holder.name', 'members.0.name']];
+        yield 'nullable, discriminated' => [FlatNullableOuterData::class, ['type' => 'card', 'amount' => 1, 'last4' => '1'], ['last4']];
+        yield 'nullable in a collection' => [
+            FlatNullableOuterData::class,
+            ['others' => [['name' => 'Al'], ['name' => 'Al', 'e_mail' => 'nope'], ['name' => 'Al', 'age' => 3, 'unit' => 'y']]],
+            ['others.1.e_mail', 'others.2.email'],
+        ];
+        yield 'nullable, rules of a shared key are combined' => [FlatNullableSharedKeyData::class, ['email' => 'nope.org'], ['email']];
+        yield 'nullable, required wins over the sometimes of the parent' => [FlatNullableSharedKeyData::class, ['unit' => 'y'], ['email']];
+        yield 'nullable, required of the parent wins over sometimes' => [FlatRequiredCodeHolderData::class, ['label' => 'x'], ['code']];
+        yield 'nullable, both classes check a sent key' => [FlatRequiredCodeHolderData::class, ['code' => 'ab'], ['code']];
+        yield 'nullable, alias when the parent reads the primary name' => [FlatNullableSharedKeyData::class, ['e_mail' => 'nope'], ['e_mail']];
     }
 
     /**
@@ -97,6 +120,15 @@ class FlattenValidationTest extends TestCase
         yield 'nested values under an alias' => [FlatRequiredNestedHolderData::class, ['holder' => $valid, 'members' => [$valid]]];
         yield 'shared keys' => [FlatSharedKeyData::class, ['e_mail' => 'a@example.com', 'age' => 3, 'unit' => 'years']];
         yield 'discriminated class' => [FlatDiscriminatedHolderData::class, ['type' => 'card', 'amount' => 1, 'last4' => '1234']];
+        yield 'absent nullable' => [FlatNullableHolderData::class, ['name' => 'Al']];
+        yield 'absent nullable, its own name is not a key' => [FlatNullableHolderData::class, ['name' => 'Al', 'contact' => ['email' => 'nope']]];
+        yield 'present nullable' => [FlatNullableHolderData::class, ['name' => 'Al', 'e_mail' => 'a@example.com']];
+        yield 'absent defaulted' => [InferredDefaultedFlattenData::class, ['name' => 'Al']];
+        yield 'present defaulted' => [InferredDefaultedFlattenData::class, ['name' => 'Al', 'street' => 'Side', 'zip' => '02002']];
+        yield 'absent nullable inside absent nullable' => [FlatNullableOuterData::class, []];
+        yield 'present nullable that is discriminated' => [FlatNullableOuterData::class, ['type' => 'card', 'amount' => 1, 'last4' => '1234']];
+        yield 'absent nullable next to shared keys' => [FlatNullableSharedKeyData::class, []];
+        yield 'alias of a nullable when the parent reads the primary name' => [FlatNullableSharedKeyData::class, ['e_mail' => 'a@example.org']];
     }
 
     /**
