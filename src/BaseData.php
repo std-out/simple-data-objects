@@ -16,12 +16,14 @@ use StdOut\SimpleDataObjects\Casts\EncryptedCast;
 use StdOut\SimpleDataObjects\Contracts\DataObject;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\ClassMeta;
+use StdOut\SimpleDataObjects\Support\ConfigurationErrors;
 use StdOut\SimpleDataObjects\Support\Equivalence;
 use StdOut\SimpleDataObjects\Support\HydratorCompiler;
 use StdOut\SimpleDataObjects\Support\InputNormalizer;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
+use StdOut\SimpleDataObjects\Support\OutputOnlyParameter;
 use StdOut\SimpleDataObjects\Support\PrivateProperty;
-use StdOut\SimpleDataObjects\Support\Redactor;
+use StdOut\SimpleDataObjects\Support\RestrictedConstructor;
 use StdOut\SimpleDataObjects\Support\SchemaGenerator;
 use StdOut\SimpleDataObjects\Support\SerializerCompiler;
 use StdOut\SimpleDataObjects\Support\ValueCaster;
@@ -105,7 +107,7 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
             try {
                 $ghost->__construct(...$args);
             } catch (\Throwable $e) {
-                throw Redactor::scrubConstructorArguments($e, $class);
+                RestrictedConstructor::retry($e, $ghost, $args);
             }
 
             // Hybrid: the constructor only covers its own parameters — the
@@ -121,8 +123,8 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
     {
         try {
             return static::from($data);
-        } catch (\Throwable) {
-            return null;
+        } catch (\Throwable $e) {
+            return ConfigurationErrors::caused($e) ? throw $e : null;
         }
     }
 
@@ -229,6 +231,10 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
         $extra = [];
 
         foreach ($meta->parameters as $param) {
+            if ($param->xmlSource === OutputOnlyParameter::SOURCE) {
+                continue;
+            }
+
             if (array_key_exists($param->phpName, $overrides)) {
                 $value = $overrides[$param->phpName];
                 $value = match (true) {
@@ -239,7 +245,7 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
                 unset($overrides[$param->phpName]);
             } else {
                 if (! \array_key_exists($param->phpName, $current)) {
-                    $current += PrivateProperty::values($this);
+                    $current += PrivateProperty::values($this, $param->phpName);
                 }
 
                 $value = $current[$param->phpName];
@@ -261,7 +267,7 @@ abstract class BaseData implements Arrayable, DataObject, JsonSerializable, Stri
         try {
             $instance = $meta->hasConstructor ? new static(...$ctorArgs) : new static;
         } catch (\Throwable $e) { // @phpstan-ignore catch.neverThrown
-            throw Redactor::scrubConstructorArguments($e, static::class);
+            $instance = RestrictedConstructor::retry($e, static::class, $ctorArgs);
         }
 
         // Extra (non-constructor) properties — constructor-less classes and

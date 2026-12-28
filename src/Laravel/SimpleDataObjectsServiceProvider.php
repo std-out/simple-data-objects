@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Laravel;
 
 use Illuminate\Container\Container;
-use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use ReflectionClass;
 use StdOut\SimpleDataObjects\BaseData;
@@ -97,7 +96,7 @@ final class SimpleDataObjectsServiceProvider extends ServiceProvider
                 return;
             }
 
-            $container->bind($class, static fn (Container $c) => $class::fromRequest($c->make(Request::class)));
+            $container->bind($class, static fn (Container $c, array $parameters) => RequestBinding::resolve($class, $c, $parameters));
         });
     }
 }

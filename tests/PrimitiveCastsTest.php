@@ -667,4 +667,30 @@ class PrimitiveCastsTest extends TestCase
 
         (new UuidCast)->get("9D3B1F6E-2C4A-4B8E-9F0A-1234567890AB\n");
     }
+
+    /** @return iterable<string, array{CommaSeparatedCast, array<mixed>}> */
+    public static function itemsThatWouldSplit(): iterable
+    {
+        yield 'separator inside' => [new CommaSeparatedCast, ['a,b', 'c']];
+        yield 'only the separator' => [new CommaSeparatedCast, [',']];
+        yield 'keyed items' => [new CommaSeparatedCast, ['x' => 'a', 'y' => 'b,c']];
+        yield 'separator formed at the border' => [new CommaSeparatedCast('||'), ['a|', 'b']];
+    }
+
+    /** @param  array<mixed>  $items */
+    #[DataProvider('itemsThatWouldSplit')]
+    public function test_comma_separated_set_rejects_items_it_could_not_read_back(CommaSeparatedCast $cast, array $items): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('CommaSeparatedCast cannot write an item that contains the separator \'');
+
+        $cast->set($items);
+    }
+
+    public function test_comma_separated_set_writes_other_items_as_before(): void
+    {
+        $this->assertSame('', new CommaSeparatedCast()->set([]));
+        $this->assertSame('a|b,1,1.5', new CommaSeparatedCast()->set(['x' => 'a|b', 'y' => 1, 'z' => 1.5]));
+        $this->assertSame('a,b||c', new CommaSeparatedCast('||')->set(['a,b', 'c']));
+    }
 }

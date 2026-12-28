@@ -9,9 +9,11 @@ use PHPUnit\Framework\TestCase;
 use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Laravel\AsDataCollection;
 use StdOut\SimpleDataObjects\Laravel\DataCollectionCast;
+use StdOut\SimpleDataObjects\Tests\Fixtures\CastableAccountData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableItemData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CastableSecretData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ComparableValuesData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\HiddenEncryptedData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\LedgerEntryData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SealedEventData;
 use StdOut\SimpleDataObjects\TypedDataCollection;
@@ -157,5 +159,39 @@ class DataCollectionCastTest extends TestCase
 
         $this->assertTrue($cast->compare($this->model(), 'items', $items('2024-01-01'), $items('2024-01-01')));
         $this->assertFalse($cast->compare($this->model(), 'items', $items('2024-01-01'), $items('2024-01-02')));
+    }
+
+    public function test_a_context_stores_and_compares_hidden_fields(): void
+    {
+        $cast = AsDataCollection::castUsing([CastableAccountData::class, 'storage']);
+        $items = static fn (string $token): array => [new CastableAccountData('alice', $token)];
+        $stored = '[{"login":"alice","token":"secret"}]';
+
+        $this->assertSame($stored, $cast->set($this->model(), 'accounts', $items('secret'), []));
+        $this->assertSame('secret', $cast->get($this->model(), 'accounts', $stored, [])?->first()?->token);
+        $this->assertTrue($cast->compare($this->model(), 'accounts', $items('secret'), $items('secret')));
+        $this->assertFalse($cast->compare($this->model(), 'accounts', $items('secret'), $items('changed')));
+    }
+
+    public function test_without_a_context_hidden_fields_are_dropped_as_before(): void
+    {
+        $cast = AsDataCollection::castUsing([CastableAccountData::class]);
+
+        $this->assertSame('[{"login":"alice"}]', $cast->set($this->model(), 'accounts', [new CastableAccountData('alice', 'secret')], []));
+        $this->assertTrue($cast->compare($this->model(), 'accounts', [new CastableAccountData('alice', 'a')], [new CastableAccountData('alice', 'b')]));
+    }
+
+    public function test_as_data_collection_of_appends_the_context(): void
+    {
+        $this->assertSame(AsDataCollection::class.':'.CastableAccountData::class.',storage', AsDataCollection::of(CastableAccountData::class, 'storage'));
+    }
+
+    public function test_a_context_compares_encrypted_hidden_fields_by_plaintext(): void
+    {
+        $cast = new DataCollectionCast(HiddenEncryptedData::class, 'storage');
+        $raw = fn (string $pan): string => (string) $cast->set($this->model(), 'cards', [new HiddenEncryptedData('visa', $pan)], []);
+
+        $this->assertTrue($cast->compare($this->model(), 'cards', $raw('4111111111111111'), $raw('4111111111111111')));
+        $this->assertFalse($cast->compare($this->model(), 'cards', $raw('4111111111111111'), $raw('4000000000000002')));
     }
 }

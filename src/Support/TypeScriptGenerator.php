@@ -17,35 +17,52 @@ final class TypeScriptGenerator
     /** @param list<class-string> $classes */
     public static function generate(array $classes): string
     {
-        $output = '';
+        $defs = [];
+        $fields = [];
+        $targets = [];
 
         foreach ($classes as $class) {
             $meta = MetadataRegistry::get($class);
 
-            $output .= $meta->discriminatorField !== null
-                ? self::typeAlias($class, $meta)
-                : self::interfaceFor($class, $meta);
+            if ($meta->discriminatorField !== null) {
+                $targets[$class] = self::targets($meta);
+            } else {
+                $fields[$class] = self::fields($meta, $defs);
+            }
+        }
+
+        $names = SchemaNames::unique([...$classes, ...array_keys($defs), ...array_merge(...array_values($targets))]);
+        $output = '';
+
+        foreach ($classes as $class) {
+            $output .= isset($targets[$class])
+                ? "export type {$names[$class]} = ".implode(' | ', array_map(static fn (string $target): string => $names[$target], $targets[$class])).";\n\n"
+                : self::interfaceFor($names[$class], $fields[$class], MetadataRegistry::get($class)->computed, $names);
         }
 
         return $output;
     }
 
-    private static function interfaceFor(string $class, ClassMeta $meta): string
+    /**
+     * @param  array<string, array{0: array<string, mixed>, 1: bool}>  $fields
+     * @param  array<string, string>  $computed
+     * @param  array<string, string>  $names
+     */
+    private static function interfaceFor(string $interface, array $fields, array $computed, array $names): string
     {
-        $defs = [];
         $lines = [];
 
-        foreach (self::fields($meta, $defs) as $name => [$schema, $optional]) {
-            $lines[] = '  '.self::propertyKey((string) $name).($optional ? '?' : '').': '.self::tsType($schema).';';
+        foreach ($fields as $name => [$schema, $optional]) {
+            $lines[] = '  '.self::propertyKey((string) $name).($optional ? '?' : '').': '.self::tsType(SchemaNames::rename($schema, $names)).';';
         }
 
-        foreach ($meta->computed as $key) {
+        foreach ($computed as $key) {
             $lines[] = '  '.self::propertyKey($key).': unknown;';
         }
 
         $body = implode("\n", $lines);
 
-        return 'export interface '.SchemaGenerator::defKey($class)." {\n{$body}\n}\n\n";
+        return "export interface {$interface} {\n{$body}\n}\n\n";
     }
 
     /**
@@ -110,7 +127,8 @@ final class TypeScriptGenerator
             : "'".addcslashes($name, "'\\")."'";
     }
 
-    private static function typeAlias(string $class, ClassMeta $meta): string
+    /** @return list<class-string> */
+    private static function targets(ClassMeta $meta): array
     {
         $classes = $meta->discriminatorMap;
 
@@ -118,9 +136,7 @@ final class TypeScriptGenerator
             $classes[] = $meta->discriminatorFallback;
         }
 
-        $names = array_map(SchemaGenerator::defKey(...), array_values(array_unique($classes)));
-
-        return 'export type '.SchemaGenerator::defKey($class).' = '.implode(' | ', $names).";\n\n";
+        return array_values(array_unique($classes));
     }
 
     /** @param  array<string, mixed>  $schema */

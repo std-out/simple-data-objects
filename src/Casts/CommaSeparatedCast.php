@@ -59,7 +59,13 @@ final class CommaSeparatedCast implements CastsValue, ProvidesJsonSchema
             return null;
         }
 
-        return implode($this->separator, $value);
+        $joined = implode($this->separator, $value);
+
+        if ($value !== [] && explode($this->separator, $joined) !== array_map(strval(...), array_values($value))) {
+            throw new InvalidArgumentException("CommaSeparatedCast cannot write an item that contains the separator '{$this->separator}'.");
+        }
+
+        return $joined;
     }
 
     private function tooMany(): never

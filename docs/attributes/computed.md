@@ -47,6 +47,8 @@ By default the key is the method name. Override it with `#[Computed('full_name')
 
 A computed key must not equal another output key of the class: one value would overwrite the other in `toArray()`, so the class is rejected with `InvalidArgumentException` when its metadata is built.
 
+A [property with only a `get` hook](../features/hydration.md#property-hooks) is written to the output without an attribute.
+
 ## Hydration
 
 Computed keys are never read back on input — `from()` simply ignores them, so `from($dto->toArray())` always works. Under [`#[RejectUnknownKeys]`](./reject-unknown-keys.md), a computed key is treated as known, so it doesn't trip the unknown-key check on a roundtrip.

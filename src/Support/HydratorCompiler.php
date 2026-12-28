@@ -230,6 +230,12 @@ final class HydratorCompiler
             PHP;
         }
 
+        $rejection = VariadicConstructor::rejectingHydrator($class, $meta);
+
+        if ($rejection !== null) {
+            return $rejection;
+        }
+
         if (! $meta->hasConstructor) {
             $unknownCheck = self::buildUnknownKeysCheck($class, $meta);
             $body = self::buildPropertyAssignments($class, $meta);
@@ -244,6 +250,7 @@ final class HydratorCompiler
 
         $unknownCheck = self::buildUnknownKeysCheck($class, $meta);
         [$body, $argList] = self::buildParts($class, $meta);
+        $new = RestrictedConstructor::newExpression($class, $argList);
         $scrub = "    } catch (\\Throwable \$e) {\n"
             ."        throw \\StdOut\\SimpleDataObjects\\Support\\Redactor::scrubConstructorArguments(\$e, \\{$class}::class);\n"
             ."    }\n";
@@ -254,7 +261,7 @@ final class HydratorCompiler
             return <<<PHP
             static function (#[\\SensitiveParameter] array \$d) use (\$p, \$pipes): \\{$class} {
             {$unknownCheck}{$body}    try {
-                    \$o = new \\{$class}({$argList});
+                    \$o = {$new};
             {$scrub}{$extraBody}    return \$o;
             }
             PHP;
@@ -263,7 +270,7 @@ final class HydratorCompiler
         return <<<PHP
         static function (#[\\SensitiveParameter] array \$d) use (\$p, \$pipes): \\{$class} {
         {$unknownCheck}{$body}    try {
-                return new \\{$class}({$argList});
+                return {$new};
         {$scrub}}
         PHP;
     }
@@ -275,6 +282,12 @@ final class HydratorCompiler
      */
     private static function generateArgs(string $class, ClassMeta $meta): string
     {
+        $rejection = VariadicConstructor::rejectingHydrator($class, $meta);
+
+        if ($rejection !== null) {
+            return $rejection;
+        }
+
         $unknownCheck = self::buildUnknownKeysCheck($class, $meta);
         [$body, $argList] = self::buildParts($class, $meta);
 
@@ -340,7 +353,7 @@ final class HydratorCompiler
         foreach ($meta->parameters as $i => $param) {
             // Hybrid classes: extra (non-constructor) properties are assigned
             // separately by buildPropertyAssignments(), not part of this arg list.
-            if (! $param->viaConstructor) {
+            if (! $param->viaConstructor || OutputOnlyParameter::is($param)) {
                 continue;
             }
 
@@ -565,6 +578,12 @@ final class HydratorCompiler
             PHP;
         }
 
+        $rejection = VariadicConstructor::rejectingHydrator($class, $meta);
+
+        if ($rejection !== null) {
+            return $rejection;
+        }
+
         $unknownCheck = self::buildCollectingUnknownCheck($class, $meta);
 
         if (! $meta->hasConstructor) {
@@ -580,6 +599,7 @@ final class HydratorCompiler
         }
 
         [$pipelineBlock, $guardedFieldBody, $argList] = self::buildCollectingParts($class, $meta);
+        $new = RestrictedConstructor::newExpression($class, $argList);
 
         if ($meta->hasExtraProperties) {
             // The extra properties are read before construction too, so their errors are reported with the constructor's.
@@ -599,7 +619,7 @@ final class HydratorCompiler
                     return {$resultClass}::failure(\$errors);
                 }
                 try {
-                    \$o = new \\{$class}({$argList});
+                    \$o = {$new};
                 } catch (\\Throwable \$e) {
                     return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
                 }
@@ -615,7 +635,7 @@ final class HydratorCompiler
                 return {$resultClass}::failure(\$errors);
             }
             try {
-                return {$resultClass}::success(new \\{$class}({$argList}));
+                return {$resultClass}::success({$new});
             } catch (\\Throwable \$e) {
                 return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
             }
@@ -697,7 +717,7 @@ final class HydratorCompiler
         $args = [];
 
         foreach ($meta->parameters as $i => $param) {
-            if (! $param->viaConstructor) {
+            if (! $param->viaConstructor || OutputOnlyParameter::is($param)) {
                 continue;
             }
 

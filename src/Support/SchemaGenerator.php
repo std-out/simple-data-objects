@@ -22,7 +22,18 @@ final class SchemaGenerator
         $defs = [];
         $schema = self::classSchema($class, $defs);
 
-        return $defs === [] ? $schema : ['$defs' => $defs, ...$schema];
+        if ($defs === []) {
+            return $schema;
+        }
+
+        $names = SchemaNames::unique(array_keys($defs));
+        $renamed = [];
+
+        foreach ($defs as $nested => $definition) {
+            $renamed[$names[$nested]] = SchemaNames::rename($definition, $names);
+        }
+
+        return ['$defs' => $renamed, ...SchemaNames::rename($schema, $names)];
     }
 
     /**
@@ -167,14 +178,12 @@ final class SchemaGenerator
      */
     private static function refSchema(string $class, array &$defs): array
     {
-        $key = self::defKey($class);
-
-        if (! array_key_exists($key, $defs)) {
-            $defs[$key] = [];
-            $defs[$key] = self::classSchema($class, $defs);
+        if (! array_key_exists($class, $defs)) {
+            $defs[$class] = [];
+            $defs[$class] = self::classSchema($class, $defs);
         }
 
-        return ['$ref' => "#/\$defs/{$key}"];
+        return ['$ref' => SchemaNames::ref($class)];
     }
 
     /** @param class-string $class */

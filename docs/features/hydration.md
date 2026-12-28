@@ -73,7 +73,7 @@ UserData::from($user) === $user; // true
 
 ## Safe Factory — tryFrom()
 
-Returns `null` instead of throwing when input is missing required fields or fails casting:
+Returns `null` instead of throwing when the input cannot be hydrated: a required field is missing, a cast fails, or the constructor rejects a value:
 
 ```php
 $user = UserData::tryFrom($request->all()); // ?UserData
@@ -86,6 +86,8 @@ if ($user === null) {
 ::: tip
 Use `tryFrom()` when you want to handle bad input gracefully. Use `from()` for trusted internal data.
 :::
+
+An error in the data class itself, such as attributes that cannot be combined, a missing `#[DataCollection]` class or an abstract class without `#[Discriminator]`, is not an input problem: `tryFrom()` throws it, as `from()` does.
 
 `tryFrom()` tells you *that* hydration failed, but not *why* — it discards the reason and stops at the first bad field. When you need every problem at once (with a field name attached to each), use [`fromResult()`](./error-accumulation.md) instead.
 
@@ -207,13 +209,15 @@ ProductData::from(['quantity' => '3.5']); // DataHydrationException:
 | Type | Accepted | Rejected |
 |---|---|---|
 | `int` | int, a float with no fraction, a string of digits with an optional `-` within range | `"1.9"`, `1.9`, `true`, `"abc"` |
-| `float` | int, float, a finite numeric string | `true`, `"abc"` |
+| `float` | int, float (also `INF` and `NAN`), a finite numeric string | `true`, `"abc"` |
 | `string` | string, int, float, `Stringable` | `true`, arrays, other objects |
 | `bool` | bool, and `"1"`, `"0"`, `"true"`, `"false"`, `"on"`, `"off"`, `"yes"`, `"no"`, `""`, `1`, `0` | `"maybe"`, `2` |
 
 Values of the declared type pass straight to the constructor; conversion runs only when PHP rejects one. Union types (`int|string`) are checked by PHP in strict mode and not converted.
 
 A union of a data class or enum with scalar members (`UserData|int`, `Status|string`) keeps a value that a scalar member already accepts, as the constructor would: `42` stays `42` instead of being hydrated into `UserData`. Arrays and objects are still hydrated into the class, and an enum union first tries the enum's cases, so `'active'` becomes `Status::Active` and `'archived'` stays a string.
+
+`INF` (which `json_decode('1e400')` yields) and `NAN` are floats, so a `float` property keeps them, but `toJson()` cannot encode them. Put [`FloatCast`](../casts/numeric.md#inf-and-nan) on a property that must reject them.
 
 For any other conversion, use a [cast](../attributes/cast.md) such as `IntegerCast` or `BooleanCast`.
 
@@ -260,6 +264,87 @@ The same rules apply as for constructor parameters: a property with no default a
 Properties with a restricted setter (`public private(set)`, `public protected(set)`) are hydrated too, also when a parent class declares them.
 
 Only **public, non-static, typed** properties are picked up. Static properties, `private`/`protected` properties, and untyped properties (`public $x;`) are ignored — declare them normally for internal bookkeeping without affecting hydration or `toArray()`.
+
+## Property Hooks
+
+PHP 8.4 property hooks work on properties declared outside the constructor:
+
+| Property | Hydrated | In `toArray()`, JSON Schema, TypeScript |
+|---|---|---|
+| virtual, only a `get` hook | no | yes |
+| virtual, only a `set` hook | yes, through the hook | no |
+| virtual, both hooks | yes, through the hook | yes |
+| backed, any hooks | yes, through the hook if it has a `set` one | yes |
+
+```php
+class PersonData extends BaseData
+{
+    public string $fullName {
+        get => "{$this->first} {$this->last}";
+    }
+
+    public function __construct(
+        public readonly string $first,
+        public readonly string $last,
+    ) {}
+}
+
+PersonData::from(['first' => 'Ada', 'last' => 'Lovelace'])->toArray();
+// ['first' => 'Ada', 'last' => 'Lovelace', 'fullName' => 'Ada Lovelace']
+```
+
+A property with only a `get` hook behaves like a [`#[Computed]`](../attributes/computed.md) method: its key in the input is ignored, also under `#[RejectUnknownKeys]`, so `from($dto->toArray())` works. Output attributes such as `#[Hidden]`, `#[MapOutputName]` and `#[Cast]` apply to it, and unlike `#[Computed]` it keeps its type in JSON Schema and TypeScript.
+
+## Constructor Parameters Without a Property
+
+A constructor parameter that is not promoted and has no property of the same name is input only. It is hydrated, validated and cast like any other, but the object doesn't hold its value, so it is absent from `toArray()`, `equals()`, `diff()`, JSON Schema and TypeScript:
+
+```php
+class ArticleData extends BaseData
+{
+    private readonly string $slug;
+
+    public function __construct(string $title, public readonly int $views = 0)
+    {
+        $this->slug = strtolower($title);
+    }
+}
+
+$article = ArticleData::from(['title' => 'Hello', 'views' => 3]);
+
+$article->toArray();                      // ['views' => 3]
+$article->with(title: 'Bye', views: 4);   // pass it: the copy cannot read it back
+$article->with(views: 4);                 // InvalidArgumentException
+```
+
+## Supported Classes
+
+A `protected` or `private` constructor is called too, so a class can keep `new` to itself and still be hydrated.
+
+A class with a variadic constructor parameter (`string ...$tags`) can only be created with `new`:
+
+```php
+class TagsData extends BaseData
+{
+    public readonly array $tags;
+
+    public function __construct(string ...$tags)
+    {
+        $this->tags = $tags;
+    }
+}
+
+new TagsData('a', 'b')->toArray();       // ['tags' => ['a', 'b']]
+TagsData::from(['tags' => ['a', 'b']]);  // InvalidArgumentException
+```
+
+- `toArray()`, `toJson()`, `equals()`, `diff()`, JSON Schema and TypeScript work. The parameter is written when the class has a property of the same name, and described by the type of that property; otherwise it is absent, like any other [parameter without a property](#constructor-parameters-without-a-property).
+- Every factory method and `with()` throw `InvalidArgumentException` naming the class. Input that cannot be read (malformed JSON) or that fails validation in `fromValidated()` is still reported first. `tryFrom()` and `fromResult()` throw it too, because it is an error in the class; `fromLazy()` throws it on first property access. Inside another data class it is reported under the field, like any other error of a nested object.
+- An instance that is already built is accepted wherever one is, as in `from($instance)` or a nested value.
+
+To hydrate such a class, declare an array parameter instead.
+
+An anonymous class is not supported at all: it throws `InvalidArgumentException` when it is first used.
 
 ## Hybrid DTOs
 

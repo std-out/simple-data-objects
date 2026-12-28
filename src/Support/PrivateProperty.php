@@ -51,7 +51,7 @@ final class PrivateProperty
     }
 
     /** @return array<string, mixed> */
-    public static function values(object $data): array
+    public static function values(object $data, string $name): array
     {
         $mangled = get_mangled_object_vars($data);
         $private = [];
@@ -66,7 +66,38 @@ final class PrivateProperty
             }
         }
 
+        if (! array_key_exists($name, $private)) {
+            throw VariadicConstructor::isMarker($name)
+                ? VariadicConstructor::error($data::class)
+                : new \InvalidArgumentException(sprintf('Cannot copy %s: no property holds the value of "%s" — pass it to with().', $data::class, $name));
+        }
+
         return $private;
+    }
+
+    public static function isReadable(string $class, string $name): bool
+    {
+        return self::readable($class, $name) !== null;
+    }
+
+    public static function readable(string $class, string $name): ?\ReflectionProperty
+    {
+        $owner = self::owner($class, $name);
+
+        if ($owner === null) {
+            return null;
+        }
+
+        $property = new \ReflectionProperty($owner, $name);
+
+        return ! $property->isStatic() && (! $property->isVirtual() || $property->hasHook(\PropertyHookType::Get)) ? $property : null;
+    }
+
+    public static function isWritable(string $class, string $name): bool
+    {
+        $property = new \ReflectionProperty($class, $name);
+
+        return ! $property->isVirtual() || $property->hasHook(\PropertyHookType::Set);
     }
 
     public static function readExpression(string $class, string $name): string

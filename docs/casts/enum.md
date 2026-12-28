@@ -45,7 +45,7 @@ Use `EnumCast` explicitly when you need a fallback value. To turn unknown values
 public readonly Status $status,
 ```
 
-If the input value does not match any enum case, `Status::Inactive` is returned instead of throwing. Without `default`, `null` and unknown values become `null`, so the property must be nullable.
+If the input value does not match any enum case, `Status::Inactive` is returned instead of throwing. Without `default`, `null` and unknown values become `null` on a nullable property and throw `DataHydrationException` naming the field on a non-nullable one.
 
 ## Constructor Parameters
 

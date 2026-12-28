@@ -203,4 +203,11 @@ class ScalarCoercionTest extends TestCase
         $this->assertTrue(ScalarData::fromLazy($input)->flag);
         $this->assertTrue(ScalarData::fromResult($input)->value()->flag);
     }
+
+    public function test_a_float_property_without_a_cast_keeps_non_finite_floats(): void
+    {
+        $this->assertSame(INF, ScalarData::from(['float' => INF])->float);
+        $this->assertNan(ScalarData::fromResult(['float' => NAN])->value()->float);
+        $this->assertSame(-INF, ScalarData::from(['float' => -INF])->toArray()['float']);
+    }
 }

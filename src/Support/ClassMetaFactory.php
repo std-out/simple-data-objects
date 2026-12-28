@@ -30,6 +30,7 @@ use StdOut\SimpleDataObjects\Attributes\WrapIn;
 use StdOut\SimpleDataObjects\Attributes\XmlAttribute;
 use StdOut\SimpleDataObjects\Attributes\XmlElement;
 use StdOut\SimpleDataObjects\Attributes\XmlText;
+use StdOut\SimpleDataObjects\Casts\EnumCast;
 use StdOut\SimpleDataObjects\Concerns\HasSensitiveFields;
 use StdOut\SimpleDataObjects\Concerns\WireableData;
 use StdOut\SimpleDataObjects\Contracts\BindsToField;
@@ -41,13 +42,18 @@ final class ClassMetaFactory
 {
     public static function build(string $class): ClassMeta
     {
-        return RuleInferrer::guarding($class, static fn (): ClassMeta => self::doBuild($class));
+        try {
+            return RuleInferrer::guarding($class, static fn (): ClassMeta => self::doBuild($class));
+        } catch (\Throwable $e) {
+            throw ConfigurationErrors::mark($e);
+        }
     }
 
     private static function doBuild(string $class): ClassMeta
     {
         $reflection = new ReflectionClass($class);
         $constructor = $reflection->getConstructor();
+        self::assertNamed($reflection);
         $inferRules = $reflection->getAttributes(InferRules::class) !== [];
         $unknownEnumAsNull = self::declaresInherited($reflection, UnknownEnumAsNull::class);
 
@@ -84,7 +90,7 @@ final class ClassMetaFactory
         if ($constructor === null) {
             $members = self::publicTypedProperties($reflection, []);
             $params = array_map(
-                static fn (ReflectionProperty $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: false),
+                static fn (ReflectionProperty $p): ParameterMeta => self::matchAccess($class, self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: false)),
                 $members,
             );
 
@@ -107,9 +113,13 @@ final class ClassMetaFactory
         }
 
         $ctorParams = array_map(
-            static fn (ReflectionParameter $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: true),
+            static fn (ReflectionParameter $p): ParameterMeta => self::matchAccess($class, self::buildParam($p, $strategy, $inferRules && ! $p->isVariadic(), $unknownEnumAsNull, viaConstructor: true)),
             $constructor->getParameters(),
         );
+
+        if ($constructor->isVariadic()) {
+            $ctorParams = self::splitVariadic($class, $ctorParams, $ctorParams[count($ctorParams) - 1]);
+        }
 
         // Hybrid: a promoted property already surfaces as a constructor
         // parameter above, so exclude those names here — a non-promoted
@@ -118,7 +128,7 @@ final class ClassMetaFactory
         $extraProps = self::publicTypedProperties($reflection, $ctorNames);
 
         $extraParams = array_map(
-            static fn (ReflectionProperty $p): ParameterMeta => self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: false),
+            static fn (ReflectionProperty $p): ParameterMeta => self::matchAccess($class, self::buildParam($p, $strategy, $inferRules, $unknownEnumAsNull, viaConstructor: false)),
             $extraProps,
         );
 
@@ -139,6 +149,43 @@ final class ClassMetaFactory
             wrapIn: $wrapIn,
             computed: $computed,
         );
+    }
+
+    /** @param  ReflectionClass<object>  $reflection */
+    private static function assertNamed(ReflectionClass $reflection): void
+    {
+        if ($reflection->isAnonymous()) {
+            throw new \InvalidArgumentException(
+                "An anonymous class cannot be a data class — declare the one in {$reflection->getFileName()}:{$reflection->getStartLine()} with a name.",
+            );
+        }
+    }
+
+    /**
+     * @param  list<ParameterMeta>  $params
+     * @return list<ParameterMeta>
+     */
+    private static function splitVariadic(string $class, array $params, ParameterMeta $variadic): array
+    {
+        $property = PrivateProperty::readable($class, $variadic->phpName);
+        $params = [VariadicConstructor::marker($variadic), ...array_slice($params, 0, -1)];
+
+        if ($property !== null) {
+            $params[] = VariadicConstructor::output($variadic, self::buildParam($property, null, false, false, viaConstructor: false));
+        }
+
+        return $params;
+    }
+
+    private static function matchAccess(string $class, ParameterMeta $param): ParameterMeta
+    {
+        $changes = match (true) {
+            ! PrivateProperty::isReadable($class, $param->phpName) => ['isHidden' => true, 'hiddenExcept' => []],
+            ! $param->viaConstructor && ! PrivateProperty::isWritable($class, $param->phpName) => ['rules' => []] + OutputOnlyParameter::state($param->outputName),
+            default => [],
+        };
+
+        return $changes === [] ? $param : ParameterMeta::__set_state($changes + get_object_vars($param));
     }
 
     /**
@@ -231,7 +278,7 @@ final class ClassMetaFactory
         $owners = [];
 
         foreach ($params as $param) {
-            if (! $param->flatten) {
+            if (! $param->flatten && PrivateProperty::isReadable($class, $param->phpName)) {
                 $owners[$param->outputName][] = "\${$param->phpName}";
             }
         }
@@ -442,7 +489,7 @@ final class ClassMetaFactory
             ignoreIfNull: $parameter->getAttributes(IgnoreIfNull::class) !== [],
             flatten: $parameter->getAttributes(Flatten::class) !== [],
             rules: $rules,
-            caster: $castAttrs !== [] ? self::bindCaster($castAttrs[0]->newInstance()->caster, $parameter) : null,
+            caster: $castAttrs !== [] ? self::bindCaster($castAttrs[0]->newInstance()->caster, $parameter, $allowsNull) : null,
             pipes: $paramPipes,
             viaConstructor: $viaConstructor,
             whenLoadedRelation: $whenLoadedAttrs !== [] ? $whenLoadedAttrs[0]->newInstance()->relation : null,
@@ -487,11 +534,13 @@ final class ClassMetaFactory
         return $scalars;
     }
 
-    private static function bindCaster(CastsValue $caster, ReflectionParameter|ReflectionProperty $parameter): CastsValue
+    private static function bindCaster(CastsValue $caster, ReflectionParameter|ReflectionProperty $parameter, bool $allowsNull): CastsValue
     {
-        return $caster instanceof BindsToField
-            ? $caster->forField((string) $parameter->getDeclaringClass()?->getName(), $parameter->getName())
-            : $caster;
+        return match (true) {
+            $caster instanceof BindsToField => $caster->forField((string) $parameter->getDeclaringClass()?->getName(), $parameter->getName()),
+            $caster instanceof EnumCast && ! $allowsNull => $caster->required(),
+            default => $caster,
+        };
     }
 
     private static function xmlSource(ReflectionParameter|ReflectionProperty $parameter, string $phpName, string $defaultName): ?string
