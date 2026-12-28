@@ -92,6 +92,13 @@ In the `$casts` property style, write the same string `of()` builds under the ho
 protected $casts = ['items' => AsDataCollection::class.':'.ItemData::class];
 ```
 
+The items lose their `#[Hidden]` fields in the same way as a single object. Pass the context as the second argument to [keep them in storage](#keeping-hidden-fields-in-storage):
+
+```php
+'accounts' => AsDataCollection::of(AccountData::class, 'storage'),
+'accounts' => AsDataCollection::class.':'.AccountData::class.',storage', // the same
+```
+
 ## How the decoupling works
 
 Two things are required, and both are your responsibility, not the trait's:

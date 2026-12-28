@@ -6,6 +6,7 @@ namespace StdOut\SimpleDataObjects\Tests;
 
 use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Route;
 use ReflectionProperty;
 use StdOut\SimpleDataObjects\BaseData;
@@ -122,5 +123,26 @@ class ControllerInjectionTest extends TestCase
         $property->setAccessible(true);
 
         return $property->getValue($this->app)[BaseData::class][0];
+    }
+
+    public function test_explicit_parameters_win_over_the_request(): void
+    {
+        $this->app['request']->merge(['name' => 'Request', 'email' => 'request@example.com']);
+
+        foreach ([1, 2] as $_) {
+            $explicit = $this->app->make(InjectableUserData::class, ['name' => 'Explicit', 'email' => 'explicit@example.com']);
+
+            $this->assertSame(['name' => 'Explicit', 'email' => 'explicit@example.com'], $explicit->toArray());
+            $this->assertSame('Request', $this->app->make(InjectableUserData::class)->name);
+        }
+    }
+
+    public function test_incomplete_explicit_parameters_are_not_filled_from_the_request(): void
+    {
+        $this->app['request']->merge(['name' => 'Request', 'email' => 'request@example.com']);
+
+        $this->expectException(BindingResolutionException::class);
+
+        $this->app->make(InjectableUserData::class, ['name' => 'Explicit']);
     }
 }

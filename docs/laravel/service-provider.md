@@ -70,6 +70,8 @@ Under the hood, the provider registers a `beforeResolving(BaseData::class, ...)`
 
 ...it binds `$class::fromRequest($request)` just-in-time. A validation failure throws the normal `ValidationException`, which Laravel's default exception handler turns into a `422` — exactly as if you'd called `fromRequest()` yourself.
 
+Parameters passed explicitly win over the request: `app()->make(CreateOrderData::class, ['customerName' => 'Ada', 'total' => 10.0])` calls the constructor with them, as the container does for any other class. The request is not read, so nothing is validated or cast, and a missing parameter fails instead of being taken from it.
+
 A `BaseData` subclass that does **not** use `HasLaravelIntegration` is left alone — the container falls through to its normal (usually unresolvable, since these classes take scalar constructor arguments) autowiring attempt.
 
 ::: tip

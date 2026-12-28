@@ -30,8 +30,10 @@ OrderData::jsonSchema();
 | `Optional` ([see Optional](./optional.md)) | excluded from `required`, not treated as nullable |
 | `#[Discriminator]` | `{oneOf: [$ref, $ref, ...]}` over every mapped class (plus `fallback`, if set) |
 
-`$defs` keys are the class's short name (`AddressData`, not the FQCN) — scanned
-classes need unique short names for this to stay collision-free.
+`$defs` keys and TypeScript names are the class's short name (`AddressData`, not the
+FQCN). Only classes that share a short name are prefixed with as many namespace
+segments as it takes to tell them apart: `App\Billing\ItemData` and
+`App\Shipping\ItemData` become `Billing_ItemData` and `Shipping_ItemData`.
 
 ## Casts
 

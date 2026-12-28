@@ -85,7 +85,11 @@ final class ValueCaster
         $keys = $meta->discriminatorField !== null ? [$meta->discriminatorField => true] : [];
 
         foreach ($meta->parameters as $param) {
-            $keys += $param->flatten ? self::inputKeys((string) $param->nestedDataClass) : array_fill_keys($param->inputNames, true);
+            $keys += match (true) {
+                OutputOnlyParameter::is($param) => [],
+                $param->flatten => self::inputKeys((string) $param->nestedDataClass),
+                default => array_fill_keys($param->inputNames, true),
+            };
         }
 
         return $keys;

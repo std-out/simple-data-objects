@@ -40,6 +40,7 @@ class EloquentCastTest extends TestCase
             $table->string('items')->nullable();
             $table->string('payment')->nullable();
             $table->string('account')->nullable();
+            $table->string('accounts')->nullable();
             $table->text('secret')->nullable();
             $table->text('secrets')->nullable();
         });
@@ -83,6 +84,16 @@ class EloquentCastTest extends TestCase
 
         $this->assertSame('secret-token', $reloaded->account->token);
         $this->assertSame(['login' => 'alice'], $reloaded->account->toArray());
+    }
+
+    public function test_storage_context_keeps_hidden_fields_of_a_collection_through_save_and_fresh_load(): void
+    {
+        $model = CastableOrderModel::create(['accounts' => [new CastableAccountData('alice', 'secret-token')]]);
+
+        $reloaded = CastableOrderModel::find($model->id)->fresh();
+
+        $this->assertSame('secret-token', $reloaded->accounts[0]->token);
+        $this->assertSame([['login' => 'alice']], $reloaded->accounts->toArray());
     }
 
     public function test_single_data_object_accepts_a_plain_array_on_set(): void

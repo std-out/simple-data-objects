@@ -11,6 +11,7 @@ use StdOut\SimpleDataObjects\Casts\BooleanCast;
 use StdOut\SimpleDataObjects\Casts\CommaSeparatedCast;
 use StdOut\SimpleDataObjects\Casts\DateTimeCast;
 use StdOut\SimpleDataObjects\Casts\DateTimeImmutableCast;
+use StdOut\SimpleDataObjects\Casts\EnumCast;
 use StdOut\SimpleDataObjects\Casts\FloatCast;
 use StdOut\SimpleDataObjects\Casts\IntegerCast;
 use StdOut\SimpleDataObjects\Casts\MoneyCast;
@@ -21,6 +22,8 @@ use StdOut\SimpleDataObjects\Exceptions\DataHydrationException;
 use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Tests\Fixtures\CollectingEdgeCasesData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OrderWithUuidData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\RequiredEnumCastData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 
 class CastFailureTest extends TestCase
 {
@@ -117,5 +120,49 @@ class CastFailureTest extends TestCase
         $e = DataHydrationException::invalidValue('card', new \TypeError('Argument #1 must be of type int, string 4111111111111111 given, called in /app/x.php on line 3'));
 
         $this->assertSame("Invalid value for field 'card': Argument #1 must be of type int, string ************1111 given", $e->getMessage());
+    }
+
+    /** @return iterable<string, array{mixed, string}> */
+    public static function unknownStatuses(): iterable
+    {
+        yield 'unknown value' => ['archived', "'archived'"];
+        yield 'card number' => ['4111111111111111', "'************1111'"];
+        yield 'null' => [null, 'null'];
+        yield 'array' => [['x'], 'array'];
+    }
+
+    #[DataProvider('unknownStatuses')]
+    public function test_enum_cast_on_a_required_property_names_the_field_of_an_unknown_value(mixed $value, string $given): void
+    {
+        $message = "Invalid value for field 'status': EnumCast expects a case of ".Status::class.", got {$given}.";
+
+        $this->assertSame(['status' => $message], RequiredEnumCastData::fromResult(['status' => $value])->errors());
+        $this->assertSame(['status' => $message], RequiredEnumCastData::fromValidatedResult(['status' => $value])->errors());
+        $this->assertNull(RequiredEnumCastData::tryFrom(['status' => $value]));
+
+        $this->expectException(DataHydrationException::class);
+        $this->expectExceptionMessage($message);
+
+        RequiredEnumCastData::from(['status' => $value]);
+    }
+
+    public function test_enum_cast_keeps_null_and_default_for_unknown_values_where_they_fit(): void
+    {
+        $data = RequiredEnumCastData::from(['status' => 'active', 'nullable' => 'archived', 'defaulted' => 'archived']);
+
+        $this->assertSame([Status::Active, null, Status::Inactive], [$data->status, $data->nullable, $data->defaulted]);
+        $this->assertNull(new EnumCast(Status::class)->get('archived'));
+    }
+
+    public function test_a_required_enum_cast_survives_the_metadata_cache(): void
+    {
+        $cast = eval('return '.var_export(new EnumCast(Status::class)->required(), true).';');
+
+        $this->assertSame(Status::Active, $cast->get('active'));
+        $this->assertNull(EnumCast::__set_state(['enumClass' => Status::class, 'default' => null])->get('archived'));
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $cast->get('archived');
     }
 }

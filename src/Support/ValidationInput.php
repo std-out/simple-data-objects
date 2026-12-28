@@ -263,6 +263,10 @@ final class ValidationInput
         }
 
         foreach ($meta->parameters as $param) {
+            if (OutputOnlyParameter::is($param)) {
+                continue;
+            }
+
             $name = $sent[$param->inputNames[0]] ?? $param->inputNames[0];
             $path = $prefix.ClassMeta::ruleKey($name);
             $presenceDependent = $param->allowsNull || $param->hasDefault || $param->isOptional;

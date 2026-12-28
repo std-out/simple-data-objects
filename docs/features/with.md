@@ -67,6 +67,8 @@ $user->with(emial: 'bob@example.com');
 // throws InvalidArgumentException: Unknown property [emial] for App\Data\UserData::with().
 ```
 
+A value the object doesn't hold must be passed: a [constructor parameter without a property](./hydration.md#constructor-parameters-without-a-property), or a property with only a `set` hook. `with()` throws `InvalidArgumentException` when it is missing. A class with a [variadic constructor parameter](./hydration.md#supported-classes) cannot be copied at all.
+
 ## Pattern: Copy-on-Write
 
 `with()` is ideal for "update state" patterns without mutable setters:

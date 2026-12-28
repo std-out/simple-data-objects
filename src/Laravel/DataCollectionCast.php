@@ -19,7 +19,10 @@ use StdOut\SimpleDataObjects\TypedDataCollection;
 final class DataCollectionCast implements CastsAttributes
 {
     /** @param class-string<BaseData> $dataClass */
-    public function __construct(private readonly string $dataClass) {}
+    public function __construct(
+        private readonly string $dataClass,
+        private readonly ?string $context = null,
+    ) {}
 
     /** @return TypedDataCollection<BaseData>|null */
     public function get(Model $model, string $key, #[\SensitiveParameter] mixed $value, #[\SensitiveParameter] array $attributes): ?TypedDataCollection
@@ -51,7 +54,9 @@ final class DataCollectionCast implements CastsAttributes
 
         $collection = $value instanceof TypedDataCollection ? $value : $this->dataClass::collection($value);
 
-        return $collection->toJson(JSON_THROW_ON_ERROR);
+        return $this->context === null
+            ? $collection->toJson(JSON_THROW_ON_ERROR)
+            : json_encode(ValueNormalizer::normalize($collection, $this->context), JSON_THROW_ON_ERROR);
     }
 
     /** See DataObjectCast::compare() for why this exists. */
@@ -70,12 +75,12 @@ final class DataCollectionCast implements CastsAttributes
 
         $encryptions = EncryptedCast::$encryptions;
 
-        $a = ValueNormalizer::normalize($first);
-        $b = ValueNormalizer::normalize($second);
+        $a = ValueNormalizer::normalize($first, $this->context);
+        $b = ValueNormalizer::normalize($second, $this->context);
 
         return $a === $b
             || (EncryptedCast::$encryptions === $encryptions
                 ? Equivalence::between($a, $b)
-                : Equivalence::between(ValueNormalizer::normalizeComparable($first), ValueNormalizer::normalizeComparable($second)));
+                : Equivalence::between(ValueNormalizer::normalizeComparable($first, $this->context), ValueNormalizer::normalizeComparable($second, $this->context)));
     }
 }

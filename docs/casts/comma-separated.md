@@ -33,6 +33,7 @@ $filter->toArray()['tags']; // 'a,b,c'
 - Empty string input hydrates to `[]`.
 - Items are trimmed by default (`trim: true`); pass `trim: false` to keep raw whitespace.
 - Serialization (`toArray()`) joins the array back with the same separator, so `from()`/`toArray()` round-trip.
+- An item that contains the separator (`['a,b', 'c']`) throws `InvalidArgumentException` on serialization: the string could not be split back into the same items. Pick a `separator` that never occurs in the items, or use [`JsonCast`](./json.md).
 
 ## Limiting the number of items
 

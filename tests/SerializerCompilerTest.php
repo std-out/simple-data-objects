@@ -9,10 +9,10 @@ use StdOut\SimpleDataObjects\Support\MetadataRegistry;
 use StdOut\SimpleDataObjects\Support\SerializerCompiler;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ContextHiddenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ContextNestedData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\MixedPayloadData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\NullableFlattenData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\OptionalIgnoredData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\RetypedPropertyData;
-use StdOut\SimpleDataObjects\Tests\Fixtures\UnstoredParameterData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
 
 class SerializerCompilerTest extends TestCase
@@ -33,7 +33,7 @@ class SerializerCompilerTest extends TestCase
 
         $this->assertStringNotContainsString('is_scalar', $source(UserData::class));
         $this->assertStringContainsString("\$r['label'] = \$o->label;", $source(RetypedPropertyData::class));
-        $this->assertStringContainsString('is_scalar', $source(UnstoredParameterData::class));
+        $this->assertStringContainsString('is_scalar', $source(MixedPayloadData::class));
 
         $data = new RetypedPropertyData('active', 'a');
         $data->label = 'b';

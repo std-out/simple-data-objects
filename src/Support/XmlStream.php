@@ -272,6 +272,10 @@ final class XmlStream
         }
 
         foreach ($meta->parameters as $param) {
+            if (OutputOnlyParameter::is($param)) {
+                continue;
+            }
+
             if ($param->flatten) {
                 self::describe($param->nestedDataClass, $shape);
 

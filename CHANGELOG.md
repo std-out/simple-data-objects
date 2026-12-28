@@ -7,6 +7,60 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- `AsDataCollection::of(ItemData::class, 'storage')` (or
+  `AsDataCollection::class.':'.ItemData::class.',storage'`) stores the items
+  with an output context, like `AccountData::class.':storage'` for a single
+  object, so `#[Hidden(except: ['storage'])]` fields reach the database.
+- `from()`, `fromResult()`, `fromLazy()` and `with()` work for a class with a
+  `protected` or `private` constructor. `from()` used to throw an `Error`.
+
+### Changed
+- **Behaviour change:** `tryFrom()` returns `null` only for input it cannot
+  hydrate. An error in the class itself (attributes that cannot be combined, a
+  missing collection class, an abstract class without `#[Discriminator]`) is
+  thrown, as `from()` throws it; it used to be hidden behind `null`.
+- **Behaviour change:** `CommaSeparatedCast` throws `InvalidArgumentException`
+  from `toArray()`, `toJson()`, `equals()` and `diff()` when an item contains
+  the separator. `['a,b', 'c']` used to be written as `'a,b,c'` and read back
+  as three items. The stored format is unchanged.
+- **Behaviour change:** a constructor parameter without a property is input
+  only. `toArray()` used to raise "Undefined property" and to write `null` for
+  it; the key is now absent from the output, `equals()`, `diff()`, JSON Schema
+  and TypeScript. `with()` throws `InvalidArgumentException` unless it is
+  passed, instead of copying `null`.
+- **Behaviour change:** hydrating a class with a variadic constructor
+  parameter throws `InvalidArgumentException`, from every factory method,
+  `tryFrom()` and `fromResult()` included, and from `with()`. Hydration used to
+  accept only a single value for it, and `with()` failed with a `TypeError` or
+  nested the values. An object created with `new` is still serialized and
+  compared; JSON Schema and TypeScript describe the property that holds the
+  values, as an array instead of a single item.
+- **Behaviour change:** an anonymous class throws `InvalidArgumentException`
+  when its metadata is built, instead of failing with a `ParseError`.
+- **Behaviour change:** data classes with the same short name get different
+  names in JSON Schema and TypeScript, such as `Billing_ItemData` and
+  `Shipping_ItemData`. Names that do not collide are unchanged.
+- The metadata cache format is `sdo-cache-13`; older files are rebuilt.
+
+### Fixed
+- JSON Schema and TypeScript no longer mix up two data classes with the same
+  short name: the second one used to get the schema of the first, and
+  TypeScript declared the same interface twice.
+- A virtual property with only a `get` hook is written to the output but never
+  hydrated, like `#[Computed]`. It used to be required in the input and then
+  fail with "Property is read-only". A virtual property with only a `set` hook
+  is hydrated and left out of the output, which used to throw.
+- `EnumCast` without a `default` on a non-nullable property reports an unknown
+  value or `null` as a `DataHydrationException` naming the field, and
+  `fromResult()` and `fromValidatedResult()` list it under that field. It used
+  to be a `TypeError` from the constructor, listed under `$construct`.
+- Parameters given to the container win over the request:
+  `app()->make(OrderData::class, ['id' => 1])` builds the object from them. The
+  service provider used to ignore them and hydrate from the request.
+- The dirty check of a collection cast with a context compares the hidden
+  fields that the context stores.
+
 ## [3.4.0] — 2026-12-26
 
 ### Changed
