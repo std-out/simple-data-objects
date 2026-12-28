@@ -451,7 +451,7 @@ final class HydratorCompiler
         $v = "\$s{$i}";
         $check = match ($param->scalarType) {
             'int' => "\\is_int({$v} = {$read})",
-            'float' => "\\is_float({$v} = {$read}) || \\is_int({$v})",
+            'float' => "(\\is_float({$v} = {$read}) && {$v} - {$v} === 0.0) || \\is_int({$v})",
             'string' => "\\is_string({$v} = {$read})",
             default => "\\is_bool({$v} = {$read})",
         };
@@ -621,6 +621,7 @@ final class HydratorCompiler
                 try {
                     \$o = {$new};
                 } catch (\\Throwable \$e) {
+                    \\StdOut\\SimpleDataObjects\\Support\\ConfigurationErrors::rethrowFromConstructor(\$e, \\{$class}::class);
                     return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
                 }
             {$extraAssignments}    return \$errors === [] ? {$resultClass}::success(\$o) : {$resultClass}::failure(\$errors);
@@ -637,6 +638,7 @@ final class HydratorCompiler
             try {
                 return {$resultClass}::success({$new});
             } catch (\\Throwable \$e) {
+                \\StdOut\\SimpleDataObjects\\Support\\ConfigurationErrors::rethrowFromConstructor(\$e, \\{$class}::class);
                 return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
             }
         }
@@ -666,6 +668,7 @@ final class HydratorCompiler
         return "    try {\n"
             ."    {$open}\$x[".var_export($param->phpName, true)."]{$close}"
             ."    } catch (\\Throwable \$e) {\n"
+            .'        '.ConfigurationErrors::rethrowCode($param, var_export($class, true))
             .'        $errors['.var_export($param->inputNames[0], true)."] = {$error};\n"
             ."    }\n";
     }
@@ -701,6 +704,7 @@ final class HydratorCompiler
             ."    try {\n"
             ."        \$d = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::run(\$d, {$classExport}, \$pipes);\n"
             ."    } catch (\\Throwable \$e) {\n"
+            ."        \\StdOut\\SimpleDataObjects\\Support\\ConfigurationErrors::rethrow(\$e);\n"
             ."        \$errors['\$pipeline'] = \\StdOut\\SimpleDataObjects\\Support\\Redactor::forMessage(\$e->getMessage());\n"
             ."        \$pipelineOk = false;\n"
             ."    }\n";
@@ -784,6 +788,7 @@ final class HydratorCompiler
             ."    try {\n"
             ."        {$target} = {$f['presence']} ? {$f['present']} : {$f['absent']};\n"
             ."    } catch (\\Throwable \$e) {\n"
+            ."        \\StdOut\\SimpleDataObjects\\Support\\ConfigurationErrors::rethrow(\$e);\n"
             ."        \$errors[{$f['missingKey']}] = \$e->getMessage();\n"
             ."    }\n";
     }
@@ -800,7 +805,13 @@ final class HydratorCompiler
             : "        foreach ({$fr}->errors() as \$ek => \$em) {\n"
                 ."            \$errors[\$ek] = \$em;\n"
                 ."        }\n";
-        $hydrate = "    {$fr} = {$nestedClass}::fromResult({$in});\n"
+        $rethrow = ConfigurationErrors::rethrowCode($param, $classExport);
+        $hydrate = "    try {\n"
+            ."        {$fr} = {$nestedClass}::fromResult({$in});\n"
+            ."    } catch (\\Throwable \$e) {\n"
+            ."        {$rethrow}"
+            ."        throw \$e;\n"
+            ."    }\n"
             ."    if ({$fr}->ok()) {\n"
             ."        {$target} = {$fr}->value();\n"
             ."    } else {\n"
@@ -816,6 +827,7 @@ final class HydratorCompiler
             $body = "    try {\n"
                 ."        {$in} = \\StdOut\\SimpleDataObjects\\Support\\PipelineRunner::runOnValue(\$d, ".var_export($param->phpName, true).", \$p[{$i}]->pipes);\n"
                 ."    } catch (\\Throwable \$e) {\n"
+                ."        {$rethrow}"
                 ."        {$in} = \$e;\n"
                 ."        \$errors[{$key}] = {$pipeError};\n"
                 ."    }\n"
@@ -882,6 +894,7 @@ final class HydratorCompiler
             ."                }\n"
             ."            }\n"
             ."        } catch (\\Throwable \$e) {\n"
+            .'            '.ConfigurationErrors::rethrowCode($param, $classExport)
             ."            \$errors[{$missingKey}] = {$caught};\n"
             ."        }\n"
             ."    } else {\n"
@@ -971,6 +984,7 @@ final class HydratorCompiler
             ."                }\n"
             ."            }\n"
             ."        } catch (\\Throwable \$e) {\n"
+            .'            '.ConfigurationErrors::rethrowCode($param, $classExport)
             ."            \$errors[{$missingKey}] = {$caught};\n"
             ."        }\n"
             ."    } else {\n"

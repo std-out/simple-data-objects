@@ -12,6 +12,8 @@ final class InferredEnumRule
 {
     private const string PREFIX = 'sdo-enum:';
 
+    private const string LITERAL = self::PREFIX.'=';
+
     /** @var array<string, Enum> */
     private static array $rules = [];
 
@@ -19,6 +21,18 @@ final class InferredEnumRule
     public static function reference(string $enum): string
     {
         return self::PREFIX.$enum;
+    }
+
+    /**
+     * @param  array<mixed>  $rules
+     * @return array<mixed>
+     */
+    public static function escape(array $rules): array
+    {
+        return array_map(
+            static fn (mixed $rule): mixed => is_string($rule) && str_starts_with($rule, self::PREFIX) ? self::LITERAL.$rule : $rule,
+            $rules,
+        );
     }
 
     /**
@@ -30,7 +44,9 @@ final class InferredEnumRule
         foreach ($rules as $key => $keyRules) {
             foreach ($keyRules as $i => $rule) {
                 if (is_string($rule) && str_starts_with($rule, self::PREFIX)) {
-                    $rules[$key][$i] = self::$rules[$rule] ??= Rule::enum(substr($rule, strlen(self::PREFIX)));
+                    $rules[$key][$i] = str_starts_with($rule, self::LITERAL)
+                        ? substr($rule, strlen(self::LITERAL))
+                        : self::$rules[$rule] ??= Rule::enum(substr($rule, strlen(self::PREFIX)));
                 }
             }
         }

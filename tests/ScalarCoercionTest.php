@@ -204,10 +204,36 @@ class ScalarCoercionTest extends TestCase
         $this->assertTrue(ScalarData::fromResult($input)->value()->flag);
     }
 
-    public function test_a_float_property_without_a_cast_keeps_non_finite_floats(): void
+    public function test_a_float_property_without_a_cast_rejects_non_finite_values(): void
     {
-        $this->assertSame(INF, ScalarData::from(['float' => INF])->float);
-        $this->assertNan(ScalarData::fromResult(['float' => NAN])->value()->float);
-        $this->assertSame(-INF, ScalarData::from(['float' => -INF])->toArray()['float']);
+        $message = "Invalid value for field 'float': Cannot convert INF or NAN to float without loss.";
+
+        foreach ([INF, -INF, NAN] as $value) {
+            $this->assertSame(['float' => $message], ScalarData::fromResult(['float' => $value])->errors());
+            $this->assertNull(ScalarData::tryFrom(['float' => $value]));
+
+            foreach ([static fn () => ScalarData::from(['float' => $value]), static fn () => new ScalarData()->with(float: $value)] as $call) {
+                try {
+                    $call();
+                    $this->fail('Expected a non-finite float to be rejected.');
+                } catch (DataHydrationException $e) {
+                    $this->assertSame($message, $e->getMessage());
+                }
+            }
+        }
+
+        foreach (['INF', 'NAN', '1e999', '-1e999'] as $value) {
+            $this->assertArrayHasKey('float', ScalarData::fromResult(['float' => $value])->errors());
+        }
+    }
+
+    public function test_a_float_property_keeps_every_finite_value(): void
+    {
+        foreach ([0.0, -0.0, PHP_FLOAT_MAX, -PHP_FLOAT_MAX, PHP_FLOAT_MIN, 4.9E-324, 1.5] as $value) {
+            $this->assertSame(var_export($value, true), var_export(ScalarData::from(['float' => $value])->float, true));
+        }
+
+        $this->assertSame(3.0, ScalarData::from(['float' => 3])->float);
+        $this->assertSame(1000.0, ScalarData::from(['float' => '1e3'])->float);
     }
 }

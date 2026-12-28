@@ -85,7 +85,7 @@ The cascade itself does not depend on `#[InferRules]`: a nested class's rules ap
 
 The keys above are static only for a required property. A nullable, defaulted or `Optional` nested property gets its nested rules at validation time, and only when its value is present as an array, so `validationRules` holds just `'field' => ['nullable', 'array']` for it. Nesting depth is unbounded, including self-referential classes.
 
-A required [`#[Flatten]`](./flatten.md) property reads its fields from the parent's own keys, so it gets no rule for itself and the nested class's rules apply to the parent's keys without a prefix (`'zip'`, not `'address.zip'`). A nullable or defaulted flattened property keeps the prefixed form, applied only when the prefixed key is present.
+A [`#[Flatten]`](./flatten.md) property reads its fields from the parent's own keys, so it gets no rule for itself and the nested class's rules apply to the parent's keys without a prefix (`'zip'`, not `'address.zip'`). For a nullable or defaulted flattened property they are added at validation time, and only when the input holds at least one of the nested class's keys.
 
 ## Overriding or merging with #[Rules]
 

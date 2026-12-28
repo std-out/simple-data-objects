@@ -24,7 +24,7 @@ final class Money implements Stringable
     public function toDecimal(int $decimals = 2): string
     {
         if ($decimals < 1) {
-            return number_format($this->amount / (10 ** $decimals), $decimals, '.', '');
+            return $this->amount === 0 ? '0' : $this->amount.str_repeat('0', -$decimals);
         }
 
         $digits = str_pad(ltrim((string) $this->amount, '-'), $decimals + 1, '0', STR_PAD_LEFT);

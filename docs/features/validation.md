@@ -81,7 +81,7 @@ A nested property that is nullable, has a default or is [`Optional`](./optional.
 
 A nested value or collection item that is already an instance of the expected class is kept as it is: its nested rules are skipped and hydration receives that same instance, as with `fromValidated($instance)`. Rules declared on the property itself still apply, except `array` on a nested object, and arrays in the same collection are validated under their own index. A `distinct` rule compares only the items given as data.
 
-The rules of a [`#[Flatten]`](../attributes/flatten.md#validation) property apply to the parent's own keys.
+The rules of a [`#[Flatten]`](../attributes/flatten.md#validation) property apply to the parent's own keys; for a nullable or defaulted one, only when the input holds at least one of the nested class's keys.
 
 In 2.x the nested rules applied only when the parent had `#[InferRules]`; see [`UPGRADE-3.0.md`](https://github.com/std-out/simple-data-objects/blob/main/UPGRADE-3.0.md).
 
@@ -169,6 +169,6 @@ class CreateUserController
 }
 ```
 
-## Never throwing: fromValidatedResult()
+## Collecting every error: fromValidatedResult()
 
-`fromValidated()`/`validate()` throw on the first problem. For a "collect every error and never throw" alternative — merging `#[Rules]` failures with hydration failures into one map, with dot-paths for nested DTOs and collections — see [`fromResult()` — Error Accumulation](./error-accumulation.md).
+`fromValidated()`/`validate()` throw on the first problem. To collect every error of the input instead — merging `#[Rules]` failures with hydration failures into one map, with dot-paths for nested DTOs and collections — see [`fromResult()` — Error Accumulation](./error-accumulation.md). Only an error in a data class itself [is thrown](./error-accumulation.md#what-is-thrown).

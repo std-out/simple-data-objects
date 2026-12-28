@@ -87,7 +87,7 @@ if ($user === null) {
 Use `tryFrom()` when you want to handle bad input gracefully. Use `from()` for trusted internal data.
 :::
 
-An error in the data class itself, such as attributes that cannot be combined, a missing `#[DataCollection]` class or an abstract class without `#[Discriminator]`, is not an input problem: `tryFrom()` throws it, as `from()` does.
+An error in the data class itself, such as attributes that cannot be combined, a missing `#[DataCollection]` class or an abstract class without `#[Discriminator]`, is not an input problem: `tryFrom()` throws it, as `from()` does. The same holds for a nested class, also behind a `#[Sensitive]` property.
 
 `tryFrom()` tells you *that* hydration failed, but not *why* — it discards the reason and stops at the first bad field. When you need every problem at once (with a field name attached to each), use [`fromResult()`](./error-accumulation.md) instead.
 
@@ -209,7 +209,7 @@ ProductData::from(['quantity' => '3.5']); // DataHydrationException:
 | Type | Accepted | Rejected |
 |---|---|---|
 | `int` | int, a float with no fraction, a string of digits with an optional `-` within range | `"1.9"`, `1.9`, `true`, `"abc"` |
-| `float` | int, float (also `INF` and `NAN`), a finite numeric string | `true`, `"abc"` |
+| `float` | int, a finite float, a finite numeric string | `INF`, `NAN`, `"1e999"`, `true`, `"abc"` |
 | `string` | string, int, float, `Stringable` | `true`, arrays, other objects |
 | `bool` | bool, and `"1"`, `"0"`, `"true"`, `"false"`, `"on"`, `"off"`, `"yes"`, `"no"`, `""`, `1`, `0` | `"maybe"`, `2` |
 
@@ -217,7 +217,7 @@ Values of the declared type pass straight to the constructor; conversion runs on
 
 A union of a data class or enum with scalar members (`UserData|int`, `Status|string`) keeps a value that a scalar member already accepts, as the constructor would: `42` stays `42` instead of being hydrated into `UserData`. Arrays and objects are still hydrated into the class, and an enum union first tries the enum's cases, so `'active'` becomes `Status::Active` and `'archived'` stays a string.
 
-`INF` (which `json_decode('1e400')` yields) and `NAN` are floats, so a `float` property keeps them, but `toJson()` cannot encode them. Put [`FloatCast`](../casts/numeric.md#inf-and-nan) on a property that must reject them.
+`INF` (which `json_decode('1e400')` yields) and `NAN` are rejected, because `toJson()` cannot encode them. Put [`FloatCast(finite: false)`](../casts/numeric.md#inf-and-nan) on a property that must accept them. The check covers a property typed `float` or `?float`; a union such as `int|float` is left to PHP.
 
 For any other conversion, use a [cast](../attributes/cast.md) such as `IntegerCast` or `BooleanCast`.
 

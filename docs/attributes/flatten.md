@@ -90,7 +90,15 @@ CustomerData::fromValidated(['name' => 'Alice', 'town' => 'K']);
 // ValidationException: 'town'
 ```
 
-The rules of a nullable or defaulted flattened property are not applied to the flat input; hydration alone checks it.
+The rules of a nullable or defaulted flattened property apply when hydration would build the nested object: when the input holds at least one of the nested class's keys. Without any of them the property takes `null` or its default, and none of its rules run:
+
+```php
+// #[Flatten] ?AddressData $address = null
+CustomerData::validate(['name' => 'Alice']);                   // passes, address: null
+CustomerData::validate(['name' => 'Alice', 'street' => 'Main']); // ValidationException: 'city'
+```
+
+A key that the parent also reads must satisfy the rules of both classes.
 
 ## Constraints
 

@@ -26,6 +26,7 @@ use StdOut\SimpleDataObjects\Tests\Fixtures\NonExportableData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ObjectDefaultData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\PaymentData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\ProductData;
+use StdOut\SimpleDataObjects\Tests\Fixtures\ReservedRulePrefixData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\SecretData;
 use StdOut\SimpleDataObjects\Tests\Fixtures\Status;
 use StdOut\SimpleDataObjects\Tests\Fixtures\UserData;
@@ -309,6 +310,25 @@ class MetadataCacheTest extends TestCase
         $this->assertSame(['required', 'string'], $rules['address.street']);
         $this->assertSame(['required', 'string'], $rules['address.city']);
         $this->assertNotEmpty(glob($this->cacheDir.'/*.meta.php'));
+    }
+
+    public function test_a_written_rule_is_never_read_as_an_inferred_enum_rule(): void
+    {
+        $written = 'sdo-enum:'.Status::class;
+
+        MetadataRegistry::setStoragePath($this->cacheDir);
+
+        foreach ([1, 2] as $_) {
+            MetadataRegistry::flush();
+
+            [, $rules] = MetadataRegistry::get(ReservedRulePrefixData::class)->validationInput([]);
+
+            $this->assertSame('required', $rules['status'][0]);
+            $this->assertInstanceOf(Enum::class, $rules['status'][1]);
+            $this->assertSame($written, $rules['status'][2]);
+            $this->assertSame(['sdo-enum:=x', 'string'], $rules['literal']);
+            $this->assertTrue(MetadataRegistry::isPersisted(ReservedRulePrefixData::class));
+        }
     }
 
     public function test_a_class_with_an_inferred_enum_rule_is_served_from_the_cache_file(): void

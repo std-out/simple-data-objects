@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace StdOut\SimpleDataObjects\Casts;
 
 use InvalidArgumentException;
+use RoundingMode;
 use StdOut\SimpleDataObjects\Contracts\CastsValue;
 use StdOut\SimpleDataObjects\Contracts\ProvidesJsonSchema;
 use StdOut\SimpleDataObjects\Support\Redactor;
@@ -26,12 +27,17 @@ final class MoneyCast implements CastsValue, ProvidesJsonSchema
     public function __construct(
         private readonly string $currency,
         private readonly int $decimals = 2,
+        private readonly ?RoundingMode $rounding = RoundingMode::HalfAwayFromZero,
     ) {}
 
     /** @param  array<string, mixed>  $state */
     public static function __set_state(array $state): self
     {
-        return new self($state['currency'], $state['decimals']);
+        return new self(
+            $state['currency'],
+            $state['decimals'],
+            array_key_exists('rounding', $state) ? $state['rounding'] : RoundingMode::HalfAwayFromZero,
+        );
     }
 
     public function get(#[\SensitiveParameter] mixed $value): ?Money
@@ -101,15 +107,8 @@ final class MoneyCast implements CastsValue, ProvidesJsonSchema
 
         [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
 
-        if (strlen($fraction) > $this->decimals) {
-            $roundUp = $fraction[$this->decimals] >= '5';
-            $fraction = substr($fraction, 0, $this->decimals);
-        } else {
-            $roundUp = false;
-            $fraction = str_pad($fraction, $this->decimals, '0');
-        }
-
-        $digits = $whole.$fraction;
+        $digits = $whole.str_pad(substr($fraction, 0, $this->decimals), $this->decimals, '0');
+        $roundUp = $this->roundsUp($digits, rtrim(substr($fraction, $this->decimals), '0'), $negative);
 
         if (strlen($digits) >= self::MAX_DIGITS) {
             $digits = ltrim($digits, '0');
@@ -124,6 +123,28 @@ final class MoneyCast implements CastsValue, ProvidesJsonSchema
         $minorUnits = (int) $digits + ($roundUp ? 1 : 0);
 
         return $negative ? -$minorUnits : $minorUnits;
+    }
+
+    private function roundsUp(#[\SensitiveParameter] string $digits, #[\SensitiveParameter] string $excess, bool $negative): bool
+    {
+        if ($excess === '') {
+            return false;
+        }
+
+        $half = strcmp($excess, '5');
+        $isOdd = (int) substr($digits, -1) % 2 === 1;
+
+        return match ($this->rounding) {
+            RoundingMode::HalfAwayFromZero => $half >= 0,
+            RoundingMode::HalfTowardsZero => $half > 0,
+            RoundingMode::HalfEven => $half > 0 || ($half === 0 && $isOdd),
+            RoundingMode::HalfOdd => $half > 0 || ($half === 0 && ! $isOdd),
+            RoundingMode::TowardsZero => false,
+            RoundingMode::AwayFromZero => true,
+            RoundingMode::NegativeInfinity => $negative,
+            RoundingMode::PositiveInfinity => ! $negative,
+            null => throw new InvalidArgumentException("Decimal amount has more than {$this->decimals} fraction digits."),
+        };
     }
 
     private function assertCurrency(string $currency): void

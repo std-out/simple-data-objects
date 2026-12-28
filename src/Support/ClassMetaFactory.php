@@ -447,7 +447,8 @@ final class ClassMetaFactory
         }
 
         $rulesAttrs = $parameter->getAttributes(Rules::class);
-        $explicitRules = $rulesAttrs !== [] ? $rulesAttrs[0]->newInstance() : null;
+        $rulesAttribute = $rulesAttrs !== [] ? $rulesAttrs[0]->newInstance() : null;
+        $explicitRules = InferredEnumRule::escape($rulesAttribute->rules ?? []);
         $pipeAttrs = $parameter->getAttributes(Pipe::class);
         $paramPipes = $pipeAttrs !== [] ? $pipeAttrs[0]->newInstance()->pipes : [];
 
@@ -466,13 +467,11 @@ final class ClassMetaFactory
         $typedInput = $castAttrs === [] && $unionScalars === [];
 
         $rules = match (true) {
-            $explicitRules !== null && ! $explicitRules->merge => $explicitRules->rules,
-            $inferRules && $flattenAttrs !== [] && ! $allowsNull && ! $hasDefault => $explicitRules->rules ?? [],
-            $inferRules => [
+            ! $inferRules, $flattenAttrs !== [], $rulesAttribute !== null && ! $rulesAttribute->merge => $explicitRules,
+            default => [
                 ...RuleInferrer::forParameter($parameter, $allowsNull, $nestedDataClass, $enumClass, $dataCollectionClass, $isOptional, $typedInput),
-                ...$explicitRules->rules ?? [],
+                ...$explicitRules,
             ],
-            default => $explicitRules->rules ?? [],
         };
 
         return new ParameterMeta(
