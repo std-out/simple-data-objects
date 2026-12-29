@@ -7,6 +7,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.7.1] — 2026-12-29
+
+### Fixed
+- 3.7.0 was slower than 3.6.0 in processes that load the package's console
+  commands, i.e. `artisan`: about 5–7 % in flat hydration and 6–10 % in
+  nested serialization in the public benchmark, with the JIT on. The cause was
+  a method added to the `make:data` command; the hydration and serialization
+  code had not changed. The method is now a separate class that is loaded only
+  when `make:data --from-model` runs. The output of `make:data` is unchanged.
+
 ## [3.7.0] — 2026-12-29
 
 ### Added
@@ -1196,7 +1206,8 @@ Initial release.
   `toResponse()`).
 - CI pipeline: tests across Laravel 10–13 and a scheduled `composer audit`.
 
-[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.7.0...HEAD
+[Unreleased]: https://github.com/std-out/simple-data-objects/compare/v3.7.1...HEAD
+[3.7.1]: https://github.com/std-out/simple-data-objects/compare/v3.7.0...v3.7.1
 [3.7.0]: https://github.com/std-out/simple-data-objects/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/std-out/simple-data-objects/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/std-out/simple-data-objects/compare/v3.4.0...v3.5.0
