@@ -56,7 +56,7 @@ final class RestrictedConstructor
      * @param  array<mixed>  $args
      * @return T
      */
-    public static function retry(\Throwable $e, object|string $target, #[\SensitiveParameter] array $args): object
+    public static function retry(#[\SensitiveParameter] \Throwable $e, object|string $target, #[\SensitiveParameter] array $args): object
     {
         $class = is_object($target) ? $target::class : $target;
         $constructor = new ReflectionClass($class)->getConstructor();

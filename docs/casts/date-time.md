@@ -21,6 +21,10 @@ class EventData extends BaseData
 }
 ```
 
+::: danger Untrusted input
+Without `inputFormat` or `strict: true` the cast accepts any string PHP's date parser understands, including `'tomorrow'`, `'+10 years'` and `'@1700000000'`. For request input, webhooks and imports, always pass one of them. See [Untrusted Input](#untrusted-input).
+:::
+
 ## Constructor Parameters
 
 ```php
@@ -44,10 +48,11 @@ new DateTimeCast(
 ```php
 // Auto-detect input format
 #[Cast(new DateTimeCast('Y-m-d'))]
-// '2025-06-15', '2025-06-15T12:00:00Z', 'tomorrow' all parse.
+// '2025-06-15' and '2025-06-15T12:00:00Z' both parse. For trusted input only:
+// relative strings such as '+10 years' are not rejected.
 // PHP reads slashes as month/day: '05/06/2025' is 6 May, '15/06/2025' fails.
 
-// Strict input format
+// Explicit input format
 #[Cast(new DateTimeCast('Y-m-d', inputFormat: 'd/m/Y'))]
 // '15/06/2025' is accepted, and so is '2025-06-15', the cast's own output.
 // '31/02/2025' is rejected rather than rolled over to 3 March.
@@ -58,7 +63,7 @@ new DateTimeCast(
 
 ## Untrusted Input
 
-Without an `inputFormat` the cast falls back to PHP's free-form parser, which also accepts relative expressions: `'tomorrow'`, `'+10 years'`, `'@1700000000'`. For a value that comes from a client, such as an expiry or payment date, pass `strict: true`:
+Without an `inputFormat` the cast falls back to PHP's free-form parser, which also accepts relative expressions: `'tomorrow'`, `'+10 years'`, `'@1700000000'`. For a value that comes from a client, such as an expiry or payment date, this lets the sender choose a date you did not expect. Pass `strict: true`, or an `inputFormat` if the client sends another format than you write:
 
 ```php
 #[Cast(new DateTimeImmutableCast('Y-m-d', strict: true))]

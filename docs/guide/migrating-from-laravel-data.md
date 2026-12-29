@@ -280,7 +280,7 @@ When porting a custom cast:
 - `#[WithTransformer]` — a separate, output-only step in `laravel-data` — becomes the cast's `set()`. Fold a property's cast and transformer into one `CastsValue`.
 - There is no global or class-level cast registration: each property carries its own `#[Cast]`. Nested data objects and enums need none — they are resolved from the property type.
 
-Built-in casts here: [`DateTimeCast`](../casts/date-time.md), `DateTimeImmutableCast`, [`EnumCast`](../casts/enum.md), [`BooleanCast`](../casts/boolean.md), [`IntegerCast` & `FloatCast`](../casts/numeric.md), [`TrimCast`](../casts/trim.md), [`JsonCast`](../casts/json.md), [`CommaSeparatedCast`](../casts/comma-separated.md), [`MoneyCast`](../casts/money.md), [`UuidCast`](../casts/uuid.md), [`EncryptedCast`](../casts/encrypted.md) (XSalsa20-Poly1305).
+Built-in casts here: [`DateTimeCast`](../casts/date-time.md), `DateTimeImmutableCast`, [`EnumCast`](../casts/enum.md), [`BooleanCast`](../casts/boolean.md), [`IntegerCast` & `FloatCast`](../casts/numeric.md), [`TrimCast`](../casts/trim.md), [`JsonCast`](../casts/json.md), [`CommaSeparatedCast`](../casts/comma-separated.md), [`MoneyCast`](../casts/money.md), [`UuidCast`](../casts/uuid.md), [`EncryptedCast`](../casts/encrypted.md) (XChaCha20-Poly1305 with a keyring).
 
 ## Laravel integration
 

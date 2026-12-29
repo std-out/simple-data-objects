@@ -1,6 +1,6 @@
 # EncryptedCast
 
-Encrypts values when serializing to storage and decrypts them on hydration. Uses **XSalsa20-Poly1305 authenticated encryption** (libsodium `crypto_secretbox`), which provides confidentiality and detects tampering with a single ciphertext.
+Encrypts values when serializing to storage and decrypts them on hydration. Uses libsodium's authenticated encryption, which provides confidentiality and detects tampering: **XChaCha20-Poly1305** with a [keyring](#keyring-format-recommended), or XSalsa20-Poly1305 (`crypto_secretbox`) in the legacy single-key format.
 
 ## Requirements
 
@@ -30,6 +30,12 @@ class UserData extends BaseData
 
 A literal key is also accepted (`new EncryptedCast(key: '...')`) — useful in tests, but **avoid it in application code**: the key would live in your source tree. Exactly one of `key` / `env` / `provider` must be provided, and its key must be 32 random bytes (raw or base64); a missing or empty environment variable throws a `RuntimeException` immediately rather than silently encrypting with an empty key.
 
+::: danger env: and php artisan config:cache
+`env:` reads `$_ENV` and `getenv()` directly. Once the configuration is cached, Laravel no longer loads `.env`, so a key that exists only in that file is missing and hydration fails with `RuntimeException: Environment variable 'DATA_ENCRYPTION_KEY' is not set or empty.` The same applies to `BlindIndex(env: …)` and to a provider or keyring that calls `getenv()` or `env()` itself.
+
+Either set the variable in the environment of the process (the operating system, container or PHP-FPM pool), or read the key through `config()` with a [key provider](#laravel-config).
+:::
+
 ### Key provider (KMS, Vault, HSM)
 
 To keep the key out of the process environment, pass a class implementing `EncryptionKeyProvider`. It is instantiated without arguments when the cast is built, and its `key()` is called once:
@@ -50,6 +56,30 @@ public readonly string $taxId,
 ```
 
 A class that does not implement the interface throws `InvalidArgumentException`; an empty key throws `RuntimeException`.
+
+#### Laravel config
+
+A provider that reads `config()` works with and without `php artisan config:cache`:
+
+```php
+// config/services.php
+'data_encryption' => ['key' => env('DATA_ENCRYPTION_KEY')],
+```
+
+```php
+final class ConfigKeyProvider implements EncryptionKeyProvider
+{
+    public function key(): string
+    {
+        return (string) config('services.data_encryption.key');
+    }
+}
+
+#[Cast(new EncryptedCast(provider: ConfigKeyProvider::class))]
+public readonly string $taxId,
+```
+
+`config:cache` writes the key in plaintext to `bootstrap/cache/config.php`, like every other secret in the configuration. An `EncryptionKeyring` can read its keys from `config()` in the same way.
 
 ### Keyring format (recommended)
 
@@ -81,10 +111,28 @@ public readonly string $pan,
 What changes compared to the legacy format:
 
 - **Key ID in every value.** Values look like `v2:2026:…`; new values use `currentKeyId()`, older IDs stay readable, so keys rotate without downtime.
-- **Bound to the field.** The class and property name are authenticated as associated data. A ciphertext copied into another field (`pan` → `holder`) or another class fails with `RuntimeException: Decryption failed`. Subclasses share the binding of the class that declares the property. Pass `context: 'customers.pan'` to choose the binding yourself, for example to keep data readable after renaming a class.
+- **Bound to the field.** The class and property name are authenticated as associated data. A ciphertext copied into another field (`pan` → `holder`) or another class fails with `RuntimeException: Decryption failed`. Subclasses share the binding of the class that declares the property.
 - **Length hidden.** The plaintext is padded to 32-byte blocks, so a 13-digit and a 19-digit card number produce ciphertexts of the same length.
 - **Strong keys only.** Each key must be 32 random bytes — raw, or base64 / base64url-encoded (`base64_encode(random_bytes(32))`). Passwords and other printable strings are rejected, including a base64-looking string that is not an exact encoding of 32 bytes. A passphrase of exactly 43–44 base64 characters can still happen to decode to 32 bytes and cannot be told apart from a real key, so always generate keys with `random_bytes()`. A per-purpose subkey is derived with `sodium_crypto_kdf_derive_from_key`.
 - **Key ID format.** IDs match `[A-Za-z0-9_-]{1,32}`.
+
+::: danger Renaming the class or the property makes stored data unreadable
+The default binding is the fully qualified class name and the property name, `App\Data\CustomerData::pan`. After you rename or move the class, rename the property, or move it to a parent class, existing ciphertexts fail with `RuntimeException: Decryption failed: authentication tag mismatch.`
+
+Pass `context:` to fix the binding independently of the code. For a new field, choose a stable name before the first write:
+
+```php
+#[Cast(new EncryptedCast(keyring: AppKeyring::class, context: 'customers.pan'))]
+```
+
+For data already written without `context:`, pass the old class and property name, and it stays readable after the rename:
+
+```php
+#[Cast(new EncryptedCast(keyring: AppKeyring::class, context: 'App\Data\CustomerData::pan'))]
+```
+
+Adding or changing `context:` to any other value has the same effect as a rename. Values in the legacy format are not bound to a field.
+:::
 
 To migrate existing data, keep the old key next to the keyring. The cast then reads both formats and writes only the new one:
 

@@ -517,7 +517,7 @@ final class HydratorCompiler
                 continue;
             }
 
-            [$open, $close] = self::propertyWrite($class, $param);
+            [$open, $close] = SetHook::redactedWrite($class, $param, self::propertyWrite($class, $param));
 
             // #[Flatten] consumes the whole input array (nested class enforced at build time)
             if ($param->flatten) {
@@ -600,6 +600,7 @@ final class HydratorCompiler
 
         [$pipelineBlock, $guardedFieldBody, $argList] = self::buildCollectingParts($class, $meta);
         $new = RestrictedConstructor::newExpression($class, $argList);
+        $constructorError = SetHook::constructorError($class, $meta);
 
         if ($meta->hasExtraProperties) {
             // The extra properties are read before construction too, so their errors are reported with the constructor's.
@@ -622,7 +623,7 @@ final class HydratorCompiler
                     \$o = {$new};
                 } catch (\\Throwable \$e) {
                     \\StdOut\\SimpleDataObjects\\Support\\ConfigurationErrors::rethrowFromConstructor(\$e, \\{$class}::class);
-                    return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
+                    return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError({$constructorError})]);
                 }
             {$extraAssignments}    return \$errors === [] ? {$resultClass}::success(\$o) : {$resultClass}::failure(\$errors);
             }
@@ -639,7 +640,7 @@ final class HydratorCompiler
                 return {$resultClass}::success({$new});
             } catch (\\Throwable \$e) {
                 \\StdOut\\SimpleDataObjects\\Support\\ConfigurationErrors::rethrowFromConstructor(\$e, \\{$class}::class);
-                return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError(\$e)]);
+                return {$resultClass}::failure(['\$construct' => \\StdOut\\SimpleDataObjects\\Support\\Redactor::forConstructorError({$constructorError})]);
             }
         }
         PHP;
@@ -748,7 +749,7 @@ final class HydratorCompiler
                 continue;
             }
 
-            $deferred = ! $intoArray && PrivateProperty::setterOwner($class, $param->phpName) !== null;
+            $deferred = ! $intoArray && (PrivateProperty::setterOwner($class, $param->phpName) !== null || SetHook::exists($class, $param->phpName));
             $target = $intoArray || $deferred ? '$x['.var_export($param->phpName, true).']' : "\$o->{$param->phpName}";
             $field = self::buildCollectingField($i, $param, $class, $target);
             $fieldBody .= $deferred

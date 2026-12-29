@@ -42,12 +42,16 @@ final class PrivateProperty
     {
         $class = $data::class;
 
-        foreach (self::$setterOwners[$class] ??= self::setterOwners($class, array_keys($values)) as $name => $owner) {
-            self::write($data, $owner, [$name => $values[$name]]);
-            unset($values[$name]);
-        }
+        try {
+            foreach (self::$setterOwners[$class] ??= self::setterOwners($class, array_keys($values)) as $name => $owner) {
+                self::write($data, $owner, [$name => $values[$name]]);
+                unset($values[$name]);
+            }
 
-        self::write($data, $class, $values);
+            self::write($data, $class, $values);
+        } catch (\Throwable $e) {
+            throw SetHook::redacted($e, $class);
+        }
     }
 
     /** @return array<string, mixed> */
@@ -117,7 +121,7 @@ final class PrivateProperty
         return $type instanceof \ReflectionNamedType && in_array($type->getName(), ['int', 'float', 'string', 'bool'], true);
     }
 
-    private static function owner(string $class, string $name): ?string
+    public static function owner(string $class, string $name): ?string
     {
         for ($owner = $class; $owner !== false; $owner = get_parent_class($owner)) {
             if (property_exists($owner, $name)) {

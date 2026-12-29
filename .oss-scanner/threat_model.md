@@ -40,10 +40,17 @@ Most important, in this order:
 2. **Metadata file cache** — `src/Support/MetadataRegistry.php` writes executable PHP (`*.meta.php`) and later
    `require`s it. Invariants: writes are atomic, only an exportable metadata graph is persisted, `clearCache()` only
    ever deletes `*.meta.php`, and class names map to file names without escaping the cache directory.
-3. **`EncryptedCast`** (`src/Casts/EncryptedCast.php`) — XSalsa20-Poly1305 via libsodium. Nonce generation, key
-   derivation, ciphertext parsing and authentication failures matter. It deliberately has no `__set_state()` so key
-   material is never written to the file cache; anything that leaks the key to disk, logs or exception messages is in
-   scope.
+3. **Encryption** — `src/Casts/EncryptedCast.php`, `src/Support/KeyMaterial.php` and `src/Support/BlindIndex.php`, all
+   on libsodium. With `keyring:` the cast writes `v2:<key id>:<payload>`: XChaCha20-Poly1305-IETF, a random 24-byte
+   nonce, plaintext padded to 32-byte blocks, and `v2:<key id>:<Class::field>` (or an explicit `context:`) as
+   associated data, so a ciphertext does not decrypt in another field. Without a keyring it uses the legacy format:
+   XSalsa20-Poly1305 (`crypto_secretbox`), neither padded nor bound to a field. `BlindIndex` is a keyed HMAC-SHA256.
+   Keyring and index keys are derived with `sodium_crypto_kdf_derive_from_key` under different contexts
+   (`SDOcrypt`, `SDOindex`); the legacy key is hashed with BLAKE2b. Nonce generation, key derivation, ciphertext
+   parsing and authentication failures matter. Derived keys are held in `SensitiveParameterValue`, neither class can
+   be serialized, and the cast deliberately has no `__set_state()`: the file cache stores only the names of the
+   variable, provider or keyring and the context, and a class with a literal `key:` is not persisted. Anything that leaks a key to
+   disk, logs or exception messages is in scope.
 4. **Class selection from input** — `#[Discriminator]` (`ClassMeta::resolveDiscriminatedClass()`), nested objects and
    collections. Input must only ever select a class from the developer's static map; instantiating an arbitrary class
    named by input would be a serious finding.
@@ -61,9 +68,9 @@ vulnerabilities in dependencies themselves (report those upstream).
 
 ## How to exercise it
 
-- `vendor/bin/phpunit --no-coverage` runs the whole suite (about 700 tests, a few seconds).
+- `vendor/bin/phpunit --no-coverage` runs the whole suite in a few seconds.
   `vendor/bin/phpunit --no-coverage tests/XmlStreamTest.php` runs one file.
-- `tests/Fixtures/` holds around 150 small data classes covering every attribute; they are the quickest way to build a
+- `tests/Fixtures/` holds small data classes covering every attribute; they are the quickest way to build a
   reproducer: `php -r 'require "vendor/autoload.php"; var_dump(StdOut\SimpleDataObjects\Tests\Fixtures\UserData::from($argv[1]));' '{"name":"a","email":"b"}'`.
 - Tests that need a booted Laravel application extend `tests/Laravel/TestCase.php` (Orchestra Testbench, in-memory SQLite).
 - The file cache is off unless `MetadataRegistry::setStoragePath($dir)` is called; `tests/MetadataCacheTest.php` shows
@@ -92,8 +99,13 @@ report depends on it.
 
 - `from()` does not validate; only the `fromValidated*()` / `fromRequest()` entry points run `#[Rules]`. This is by
   design and documented.
-- Scalar coercion is deliberately loose in `IntegerCast`, `FloatCast` and the XML reader (`(int) 'abc'` is `0`). Report
-  it only if it leads to something beyond a wrong value.
+- Scalar properties, `IntegerCast`, `FloatCast` and the XML reader convert strings on purpose, but only without loss:
+  `'42'` becomes `42`, `'abc'` and `'1.5'` are rejected for an `int`. The conversion itself is not a finding; a value
+  that is accepted and silently changed is a correctness issue.
+- `DateTimeCast` and `DateTimeImmutableCast` accept relative strings (`'tomorrow'`) unless `strict: true` or an
+  `inputFormat` is given. Documented.
+- The legacy `EncryptedCast` format does not detect a ciphertext moved between fields. Documented; the keyring format
+  does.
 - `eval()` and `require` of generated code are the library's core mechanism. Their mere presence is not a finding; a
   path from untrusted input into them is.
 - Memory use that is linear in the size of the input is expected. `collection()` materializes everything on purpose —

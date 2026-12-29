@@ -7,6 +7,38 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- The value of a `#[Sensitive]` property no longer leaks through the message of
+  an exception thrown by its `set` hook. `fromResult()` and
+  `fromValidatedResult()` listed the message as it was for a class without a
+  constructor and for a promoted property, and `from()`, `fromValidated()`,
+  `fromLazy()` and `with()` let the exception through for every kind of class.
+  They now report `Invalid value for sensitive field '…' of …` and drop the
+  original exception, as for a cast.
+- `fromResult()` no longer throws when the `set` hook of a `#[Flatten]`
+  property, or of a nested or collection property that is absent, throws in a
+  class without a constructor. The failure is reported under the field's key.
+- An error of a `set` hook in `errors()` has control characters escaped in a
+  class without a constructor too.
+- With `zend.exception_ignore_args=Off`, the stack trace of a redacted error no
+  longer holds the original exception as an argument.
+
+### Changed
+- `from()`, `fromValidated()`, `fromLazy()` and `with()` throw
+  `DataHydrationException` when the `set` hook of a `#[Sensitive]` property
+  throws, instead of the hook's own exception.
+- The metadata cache format is `sdo-cache-15`; older files are rebuilt.
+- `.oss-scanner` and `.gitattributes` are no longer part of the Composer
+  archive.
+
+### Documentation
+- `EncryptedCast`: warnings that `env:` does not see `.env` under
+  `php artisan config:cache`, with a key provider that reads `config()`, and
+  that renaming the class or property makes stored values unreadable unless
+  `context:` is set.
+- `DateTimeCast` and `DateTimeImmutableCast`: a warning to pass `strict: true`
+  or an `inputFormat` for untrusted input.
+
 ## [3.7.1] — 2026-12-29
 
 ### Fixed
