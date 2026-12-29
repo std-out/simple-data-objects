@@ -59,8 +59,6 @@ final class MakeDataCommand extends GeneratorCommand
         'jsonb' => ['array', 'array'],
     ];
 
-    private const array DECIMAL_TYPES = ['decimal', 'numeric'];
-
     /**
      * Resolved once in handle() and reused by propertiesBlock() — also lets
      * an unresolvable --from-model abort with a real failure exit code
@@ -92,8 +90,8 @@ final class MakeDataCommand extends GeneratorCommand
 
         $result = parent::handle();
 
-        if ($result !== false) {
-            $this->suggestDecimalCasts();
+        if ($result !== false && $this->resolvedColumns !== null) {
+            DecimalColumnsNotice::show($this->components, $this->resolvedColumns);
         }
 
         return $result;
@@ -134,21 +132,6 @@ final class MakeDataCommand extends GeneratorCommand
         $stub = str_replace('{{ classDoc }}', $this->classDocBlock(), $stub);
 
         return str_replace('{{ properties }}', $this->propertiesBlock(), $stub);
-    }
-
-    private function suggestDecimalCasts(): void
-    {
-        $decimals = array_filter(
-            $this->resolvedColumns ?? [],
-            static fn (array $column): bool => in_array($column['type_name'], self::DECIMAL_TYPES, true),
-        );
-
-        if ($decimals !== []) {
-            $this->components->info(sprintf(
-                'Decimal columns [%s] are generated as string to keep every digit. Consider MoneyCast with a Money property for amounts of money, or FloatCast with a float property where rounding is acceptable.',
-                implode(', ', array_column($decimals, 'name')),
-            ));
-        }
     }
 
     private function generateFromSample(): int

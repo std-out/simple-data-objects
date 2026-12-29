@@ -7,6 +7,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- 3.7.0 was slower than 3.6.0 in processes that load the package's console
+  commands, i.e. `artisan`: about 5–7 % in flat hydration and 6–10 % in
+  nested serialization in the public benchmark, with the JIT on. The cause was
+  a method added to the `make:data` command; the hydration and serialization
+  code had not changed. The method is now a separate class that is loaded only
+  when `make:data --from-model` runs. The output of `make:data` is unchanged.
+
 ## [3.7.0] — 2026-12-29
 
 ### Added
