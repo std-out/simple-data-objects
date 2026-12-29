@@ -111,6 +111,8 @@ $user->toArray()['taxId']; // 'Qk3x...base64url...' — ciphertext, unique each 
 
 Every `set()` call produces a **different ciphertext** because a random 24-byte nonce is generated for each encryption. This is normal and expected.
 
+`equals()` and `diff()` compare the decrypted values instead. If the class overrides `toArray()`, they [ignore most of what the override changes](../features/comparison.md#overriding-toarray-in-a-class-with-encrypted-fields).
+
 ## Security Properties
 
 | Property | Keyring format | Legacy format |

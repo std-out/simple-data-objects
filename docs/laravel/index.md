@@ -4,7 +4,7 @@ The `HasLaravelIntegration` trait adds convenience methods for working inside a 
 
 For assigning a data object directly as an Eloquent attribute cast (`protected function casts(): array { return ['address' => AddressData::class]; }`), see [Eloquent Attribute Casting](./eloquent-casting.md) — a separate, equally optional trait.
 
-`HasLaravelIntegration` also unlocks [automatic controller injection](./service-provider.md#controller-injection): type-hint a DTO as a controller parameter and get it hydrated + validated with no `FormRequest` at all.
+`HasLaravelIntegration` also unlocks [automatic controller injection](./service-provider.md#controller-injection): type-hint a DTO as a controller parameter and get it hydrated + validated with no `FormRequest` at all. By default only a validation failure is a `422`; input that passes the rules but cannot be hydrated is a `500` unless you [opt in](./service-provider.md#input-that-passes-validation-but-cannot-be-hydrated).
 
 ## Setup
 

@@ -231,7 +231,7 @@ class ValidationTest extends TestCase
     {
         $this->expectException(ValidationException::class);
 
-        BoundedAmountData::fromValidated(['amount' => $amount]);
+        self::withWarningsAsExceptions(static fn () => BoundedAmountData::fromValidated(['amount' => $amount]));
     }
 
     #[DataProvider('unevaluableAmounts')]
@@ -239,7 +239,18 @@ class ValidationTest extends TestCase
     {
         $this->expectException(ValidationException::class);
 
-        BoundedAmountData::validate(['amount' => $amount]);
+        self::withWarningsAsExceptions(static fn () => BoundedAmountData::validate(['amount' => $amount]));
+    }
+
+    private static function withWarningsAsExceptions(\Closure $callback): void
+    {
+        set_error_handler(static fn (int $severity, string $message, string $file, int $line): never => throw new \ErrorException($message, 0, $severity, $file, $line));
+
+        try {
+            $callback();
+        } finally {
+            restore_error_handler();
+        }
     }
 
     /** @return iterable<string, array{0: string}> */
