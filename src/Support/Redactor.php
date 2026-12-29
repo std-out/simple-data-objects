@@ -41,7 +41,7 @@ final class Redactor
     }
 
     /** @param  class-string  $class */
-    public static function scrubConstructorArguments(\Throwable $e, string $class): \Throwable
+    public static function scrubConstructorArguments(#[\SensitiveParameter] \Throwable $e, string $class): \Throwable
     {
         for ($current = $e; $current !== null; $current = $current->getPrevious()) {
             $property = new \ReflectionProperty($current instanceof \Exception ? \Exception::class : \Error::class, 'trace');
@@ -67,7 +67,7 @@ final class Redactor
             $property->setValue($current, $trace);
         }
 
-        return $e;
+        return SetHook::redacted($e, $class);
     }
 
     /** @param array{0: string} $match */

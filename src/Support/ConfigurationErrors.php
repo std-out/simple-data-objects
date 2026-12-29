@@ -33,14 +33,14 @@ final class ConfigurationErrors
     }
 
     /** @param  class-string  $class */
-    public static function rethrowFromConstructor(\Throwable $e, string $class): void
+    public static function rethrowFromConstructor(#[\SensitiveParameter] \Throwable $e, string $class): void
     {
         if (self::caused($e)) {
             throw Redactor::scrubConstructorArguments($e, $class);
         }
     }
 
-    public static function rethrowRedacted(\Throwable $e, string $class, string $field): void
+    public static function rethrowRedacted(#[\SensitiveParameter] \Throwable $e, string $class, string $field): void
     {
         $cause = self::cause($e);
 
