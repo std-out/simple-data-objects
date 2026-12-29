@@ -80,6 +80,16 @@ Everything else is compared strictly: `1`, `'1'` and `1.0` are three different v
 
 This applies to fields cast with `EncryptedCast` itself, at any nesting depth. A custom cast that wraps `EncryptedCast`, or a `#[Computed]` method that returns ciphertext, produces a new value every time and always compares as different.
 
+### Overriding toArray() in a class with encrypted fields
+
+The decrypted values are read from the properties, not from `toArray()`. Once `toArray()` encrypts a field, which `parent::toArray()` does even if your override then drops or masks it, both methods compare the declared properties and don't see what the override changed:
+
+- a key the override adds or renames is not compared: `equals()` can return `true` for objects whose `toArray()` differs only there, and `diff()` never reports the key;
+- a value the override changes is compared as the property holds it. With a token masked to `***11`, two different tokens with the same ending are reported by `diff()` as `['***11', '***11']`;
+- `diff()` skips an encrypted field the override removes, while `equals()` returns `false` if it differs, unless both outputs are identical.
+
+The Eloquent cast uses the same comparison. To compare a derived value, put it in a [`#[Computed]`](../attributes/computed.md) method instead of an override. To leave an encrypted field out, use [`#[Hidden]`](../attributes/hidden.md). An override that never encrypts, because it doesn't call `parent::toArray()`, is compared by its own output.
+
 `#[Hidden]` fields are not part of `toArray()` and are ignored by both methods.
 
 ## Use Cases

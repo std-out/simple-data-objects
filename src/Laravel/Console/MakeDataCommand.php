@@ -50,14 +50,16 @@ final class MakeDataCommand extends GeneratorCommand
         'boolean' => ['bool', 'boolean'],
         'float' => ['float', 'numeric'],
         'double' => ['float', 'numeric'],
-        'decimal' => ['float', 'numeric'],
-        'numeric' => ['float', 'numeric'],
+        'decimal' => ['string', 'numeric'],
+        'numeric' => ['string', 'numeric'],
         'date' => ['string', 'date'],
         'datetime' => ['string', 'date'],
         'timestamp' => ['string', 'date'],
         'json' => ['array', 'array'],
         'jsonb' => ['array', 'array'],
     ];
+
+    private const array DECIMAL_TYPES = ['decimal', 'numeric'];
 
     /**
      * Resolved once in handle() and reused by propertiesBlock() — also lets
@@ -88,7 +90,13 @@ final class MakeDataCommand extends GeneratorCommand
             }
         }
 
-        return parent::handle();
+        $result = parent::handle();
+
+        if ($result !== false) {
+            $this->suggestDecimalCasts();
+        }
+
+        return $result;
     }
 
     protected function getStub(): string
@@ -126,6 +134,21 @@ final class MakeDataCommand extends GeneratorCommand
         $stub = str_replace('{{ classDoc }}', $this->classDocBlock(), $stub);
 
         return str_replace('{{ properties }}', $this->propertiesBlock(), $stub);
+    }
+
+    private function suggestDecimalCasts(): void
+    {
+        $decimals = array_filter(
+            $this->resolvedColumns ?? [],
+            static fn (array $column): bool => in_array($column['type_name'], self::DECIMAL_TYPES, true),
+        );
+
+        if ($decimals !== []) {
+            $this->components->info(sprintf(
+                'Decimal columns [%s] are generated as string to keep every digit. Consider MoneyCast with a Money property for amounts of money, or FloatCast with a float property where rounding is acceptable.',
+                implode(', ', array_column($decimals, 'name')),
+            ));
+        }
     }
 
     private function generateFromSample(): int

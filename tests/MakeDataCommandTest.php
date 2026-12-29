@@ -44,6 +44,8 @@ class MakeDataCommandTest extends TestCase
                 ['name' => 'quantity', 'type_name' => 'integer', 'nullable' => false, 'auto_increment' => false, 'generation' => null],
                 ['name' => 'active', 'type_name' => 'boolean', 'nullable' => true, 'auto_increment' => false, 'generation' => null],
                 ['name' => 'meta', 'type_name' => 'json', 'nullable' => true, 'auto_increment' => false, 'generation' => null],
+                ['name' => 'price', 'type_name' => 'decimal', 'nullable' => false, 'auto_increment' => false, 'generation' => null],
+                ['name' => 'tax_rate', 'type_name' => 'numeric', 'nullable' => true, 'auto_increment' => false, 'generation' => null],
                 ['name' => 'legacy_slug', 'type_name' => 'unknown_type', 'nullable' => false, 'auto_increment' => false, 'generation' => null],
                 ['name' => 'full_name', 'type_name' => 'varchar', 'nullable' => false, 'auto_increment' => false, 'generation' => ['type' => 'stored', 'expression' => "first_name || ' ' || last_name"]],
             ]);
@@ -60,6 +62,29 @@ class MakeDataCommandTest extends TestCase
         $this->assertStringContainsString('class PlainData extends BaseData', $contents);
         $this->assertStringNotContainsString('TODO', $contents);
         $this->assertStringNotContainsString('TransformKeys', $contents);
+        $this->assertStringNotContainsString('MoneyCast', Artisan::output());
+    }
+
+    public function test_decimal_columns_are_generated_as_string_and_the_output_suggests_casts(): void
+    {
+        $this->mockProductColumns();
+
+        $arguments = ['name' => 'PricedData', '--from-model' => TestProductModel::class, '--rules' => true];
+
+        $this->assertSame(0, Artisan::call('make:data', $arguments));
+
+        $output = Artisan::output();
+        $this->assertStringContainsString('[price, tax_rate]', $output);
+        $this->assertStringContainsString('MoneyCast', $output);
+        $this->assertStringContainsString('FloatCast', $output);
+
+        $contents = file_get_contents(app_path('Data/PricedData.php'));
+        $this->assertStringContainsString("#[Rules(['required', 'numeric'])]\n        public readonly string \$price,", $contents);
+        $this->assertStringContainsString("#[Rules(['nullable', 'numeric'])]\n        public readonly ?string \$taxRate = null,", $contents);
+        $this->assertStringNotContainsString('Cast', $contents);
+
+        Artisan::call('make:data', $arguments);
+        $this->assertStringNotContainsString('MoneyCast', Artisan::output());
     }
 
     public function test_from_model_generates_typed_properties_and_skips_the_primary_key_and_generated_column(): void

@@ -54,6 +54,8 @@ return [
     */
     'inject_from_request' => true,
 
+    'hydration_errors_as_422' => false,
+
     /*
     |--------------------------------------------------------------------
     | Unknown enum values

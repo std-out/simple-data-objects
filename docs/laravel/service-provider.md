@@ -31,6 +31,7 @@ return [
     'cache_path' => null,               // null = in-memory-only cache
     'paths' => [app_path('Data')],       // scanned by sdo:warm; default make:data output dir
     'inject_from_request' => true,       // controller injection, see below
+    'hydration_errors_as_422' => false,  // true: input an injected DTO cannot be hydrated from is a 422, see below
     'unknown_enum' => 'throw',           // 'null': unknown values of nullable enums hydrate null
 ];
 ```
@@ -69,6 +70,34 @@ Under the hood, the provider registers a `beforeResolving(BaseData::class, ...)`
 - has a request available in the container,
 
 ...it binds `$class::fromRequest($request)` just-in-time. A validation failure throws the normal `ValidationException`, which Laravel's default exception handler turns into a `422` — exactly as if you'd called `fromRequest()` yourself.
+
+### Input that passes validation but cannot be hydrated
+
+By default only a failed `#[Rules]` check becomes a `422`. When there are no rules, or they pass, and a value still cannot be hydrated (a missing required field, `'abc'` for an `int`, an unknown enum value), the `DataHydrationException` is not caught and the response is a **`500`**.
+
+Set `hydration_errors_as_422` to report such input like a validation failure instead:
+
+```php
+// config/simple-data-objects.php
+'hydration_errors_as_422' => true,   // default: false
+```
+
+```json
+{
+    "message": "Input could not be processed. (and 1 more error)",
+    "errors": {
+        "total": ["Input could not be processed."],
+        "customer.email": ["Input could not be processed."]
+    }
+}
+```
+
+It throws a `ValidationException`, so a non-JSON request is redirected back with the errors, as usual.
+
+- Every failed field is listed, with the keys of [`fromValidatedResult()`](../features/error-accumulation.md): dot-paths for nested data, `$unknown` for `#[RejectUnknownKeys]`. The message is always the same, so neither the input nor class names reach the response. Declare `#[Rules]` for messages meant for users.
+- An error in a data class itself (attributes that cannot be combined, a variadic constructor) is a bug, not bad input, and stays a `500`. So does an exception thrown by the constructor of the injected class.
+- To list the fields, the request input is read a second time after the failure, so [pipes](../features/pipes.md) run again. If your class overrides `fromRequest()` and the failure comes from data that is not in the request, the original exception is thrown.
+- It applies to controller injection only. `fromRequest()` and `fromValidated()` called from your own code throw `DataHydrationException` as before.
 
 Parameters passed explicitly win over the request: `app()->make(CreateOrderData::class, ['customerName' => 'Ada', 'total' => 10.0])` calls the constructor with them, as the container does for any other class. The request is not read, so nothing is validated or cast, and a missing parameter fails instead of being taken from it.
 
@@ -155,7 +184,7 @@ class OrderData extends BaseData
         public readonly string $customerName,
 
         #[Rules(['nullable', 'numeric'])]
-        public readonly ?float $total = null,
+        public readonly ?string $total = null,
     ) {}
 }
 ```
@@ -169,8 +198,13 @@ Column-type mapping is best-effort (a stub generator, not a full ORM introspecti
 | `varchar`, `char`, `text`, `string` | `string` | `string` |
 | `int`, `integer`, `bigint`, `smallint`, `tinyint` | `int` | `integer` |
 | `bool`, `boolean` | `bool` | `boolean` |
-| `float`, `double`, `decimal`, `numeric` | `float` | `numeric` |
+| `float`, `double` | `float` | `numeric` |
+| `decimal`, `numeric` | `string` | `numeric` |
 | `date`, `datetime`, `timestamp` | `string` | `date` |
+| `json`, `jsonb` | `array` | `array` |
+| anything else | `mixed` | *(none)* |
+
+`decimal` and `numeric` columns become `string`, because a `float` cannot hold every decimal value exactly. The command lists them in its output and doesn't pick a cast for you: use [`MoneyCast`](../casts/money.md) with a `Money` property for amounts of money, or [`FloatCast`](../casts/numeric.md#floatcast) with a `float` property where rounding is acceptable.
 
 #### From a record or a sample
 
@@ -183,8 +217,6 @@ php artisan make:data OfferData --from-xml=storage/feed.xml --xml-path=catalog/o
 ```
 
 These write one file per generated class into the same directory. `--optional` turns keys missing from some objects into `T|Optional`, and `--force` overwrites existing files. Type inference is described in [Generating classes from a sample](../features/code-generation.md).
-| `json`, `jsonb` | `array` | `array` |
-| anything else | `mixed` | *(none)* |
 
 Options:
 
